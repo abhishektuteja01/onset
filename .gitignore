@@ -1,0 +1,10 @@
+.venv/
+data/
+agent_tasks/
+views/
+runs/
+runs_*.log
+third_party/
+__pycache__/
+.DS_Store
+*.egg-info/

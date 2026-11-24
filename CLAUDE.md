@@ -1,0 +1,43 @@
+# CLAUDE.md
+
+Onset is an on-call root-cause agent for microservices, tested without being told when the fault started. `PROJECT.md` explains how everything works and the build plan; `DECISIONS.md` holds every design choice. Read the section you need, not the whole file.
+
+## How to work here
+
+- Explain a code change and its tests before making it. Start after the user says OK.
+- Pick the best option and ask for a yes; don't hand back a menu.
+- The user is learning AI engineering through this project. When you make a design choice, name it and its main trade-off in one line.
+- A new design choice gets a `DECISIONS.md` entry in the same commit that makes it.
+- Settings (models, paths, seeds, splits, alert rule, reward weights) live in config files or CLI flags, never inside logic.
+- Tests cover edge cases and leak checks, not plain wiring. Keep them green.
+- Use `uv run` for every command.
+- Commits: `type(scope): what changed`, one line.
+
+## Rules that protect the results
+
+1. Only scoring code opens `*.answers.jsonl`. It never reaches a prompt, a tool, the MCP server, or a folder an agent can read.
+2. On-call views carry nothing that pins the fault start: no `inject_time`, no `standard_window`, no window centred on the fault, no per-case candidate lists. Run the leak audit on every new view.
+3. Test cases never feed SFT data, GRPO prompts, few-shot examples or prompt tuning.
+4. Every reported number states n, runs and cost. Don't claim anything from one run on a small n.
+5. After changing the environment, prompt or tools, re-run the baselines on the same cases before comparing.
+6. A new scorer or evidence check counts only after it agrees with a hand check on a sample of runs.
+
+## Commands
+
+```bash
+uv sync                                                          # after cloning third_party/RCAEval (PROJECT.md §10)
+uv run python pilot/leak_audit.py agent_tasks/re2-ob             # leak audit
+uv run python pilot/oncall.py agent_tasks/re2-ob views --cases 20 # build oracle + on-call views
+uv run python pilot/run_pilot.py run --models haiku sonnet opus --modes oracle oncall --workers 3
+uv run python pilot/run_pilot.py score
+uv run python pilot/run_qwen.py --modes oracle oncall            # needs the vLLM tunnel on :8000
+```
+
+## Gotchas
+
+- `claude -p` agent runs must keep `--setting-sources ""`, or the user's global CLAUDE.md leaks into the agent. `--bare` needs `ANTHROPIC_API_KEY`, which is not set.
+- `CaseToolkit.__init__` reads `task["inject_time"]`, which the views drop. `OnCallToolkit` sets itself up and must not call `super().__init__`.
+- `rcaeval-agent export --data-root X` turns the download off. Leave it out on a first export.
+- Claude runs use the subscription. Full eval runs use up its limits, so run them on purpose, not as quick checks.
+- Explorer: `ssh explorer`. The cluster `http_proxy` catches `localhost`, so use `curl --noproxy "*"`. Reach vLLM with `ssh -f -N -L 8000:<node>:8000 explorer`. Cancel by job id (`scancel <jobid>`). `gpu` caps jobs at 8 h and `gpu-short` at 2 h.
+- `pilot/` is kept as it ran, to reproduce the phase 0 numbers. New code goes in the package that phase 1 adds.

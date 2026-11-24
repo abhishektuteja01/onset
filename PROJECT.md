@@ -1,0 +1,475 @@
+# Onset: project guide
+
+Onset is an AI agent that finds the root cause of an outage in a microservice system. It is tested the way on-call really works: it starts from an alert and is never told the exact second the fault began.
+
+This file explains what the project is, how each part works, what we have measured so far, and what comes next. The reason behind each design choice is in `DECISIONS.md`.
+
+**Status:** phase 0 (the 1-day check) is done. Phase 1 is next.
+
+## Contents
+
+1. [The idea in one minute](#1-the-idea-in-one-minute)
+2. [What on-call looks like](#2-what-on-call-looks-like)
+3. [The flaw in today's tests](#3-the-flaw-in-todays-tests)
+4. [How Onset is built](#4-how-onset-is-built)
+5. [One case, start to finish](#5-one-case-start-to-finish)
+6. [How results are measured](#6-how-results-are-measured)
+7. [What the 1-day check found](#7-what-the-1-day-check-found)
+8. [Build plan](#8-build-plan)
+9. [Repo map](#9-repo-map)
+10. [Running it](#10-running-it)
+11. [Compute](#11-compute)
+12. [Risks](#12-risks)
+13. [Open questions](#13-open-questions)
+14. [Related work](#14-related-work)
+15. [Words used here](#15-words-used-here)
+
+## 1. The idea in one minute
+
+Most companies run their software as many small services that call each other. When one service breaks, the failure spreads to the services that depend on it, and many of them look sick at once. The on-call engineer has to find the one that started it. In 2026 the big cloud and monitoring vendors shipped AI agents that do this job, often called "AI SRE agents".
+
+The public benchmarks used to test these agents tell the agent exactly when the fault started. Real on-call never gets that. It gets a page from a monitoring rule a few minutes later. The page says what users feel, not where the problem is.
+
+Onset does four things:
+
+1. **A fair test.** It turns a public benchmark, RCAEval, into "on-call mode". The agent gets an alert from a realistic monitoring rule and a slice of telemetry around it, but not the fault start.
+2. **A strict grade.** An answer counts as correct when it names the right service. It counts as *supported* only when the agent actually looked at that service's own evidence before answering.
+3. **A small model that learns the job.** We train Qwen3-4B, a 4-billion-parameter open model, in the same environment. It first copies good investigations, then improves with reinforcement learning. The question is how close a cheap local model can get to frontier models.
+4. **A working app.** The trained agent ships as an on-call app with tracing, and every change has to pass an eval gate in CI.
+
+## 2. What on-call looks like
+
+Take an online shop at 3 a.m. Customers can still browse, but checkout is slow. A monitoring rule notices that the website's 90th-percentile response time has been three times its normal level for a minute. It pages the on-call engineer:
+
+> [FIRING] frontend p90 latency 3.3x baseline for 1m
+
+The engineer does not know what broke or when it broke. They open three kinds of data:
+
+- **Metrics:** numbers over time for each service, such as CPU use, memory, disk activity and response time.
+- **Logs:** text lines the services write, such as error messages.
+- **Traces:** the path of single requests through the services, with the time spent in each one.
+
+They look for the service that changed first and check that service's own data. They follow the call graph (which service calls which) to tell the cause apart from services that only feel its effects. Then they decide. The decision is the root cause: a service, such as `checkoutservice`, and a kind of fault, such as `cpu`.
+
+Onset's agent does the same work through tools.
+
+## 3. The flaw in today's tests
+
+RCAEval is a public benchmark for this task. It holds 735 recorded incidents from three demo systems. Each incident has one fault injected on purpose, so the true answer is known.
+
+Each RE2 case holds 24 minutes of telemetry. Its task file gives the agent `inject_time`, the exact second the fault began, and a `standard_window` of 10 minutes on each side of it.
+
+Deleting those two fields is not enough. Our leak audit (`pilot/leak_audit.py`, run over all 90 RE2-OB cases) found:
+
+- **The fault start sits at the exact middle of the metrics file in 88 of 90 cases.** Anyone can find it by taking the midpoint of the file.
+- **No log line names the fault-injection tool**, so the logs do not give it away.
+- **Each case's list of allowed answer metrics is slightly different** (59 to 67 of 76 names). The differences follow the case, so they can hint at the answer.
+
+So every agent tested on the published setup knows when to look. With the start time given, the job shrinks to comparing "before" against "after" one known second, and simple statistics can do much of that. Real on-call is harder: the agent has to work out *when* things changed as well as *where*.
+
+## 4. How Onset is built
+
+```
+ RCAEval case: metrics, logs, traces  (+ answer, kept in a separate file)
+        │
+        ▼
+ On-call environment ── alert rule or detector ──► page: time + text
+        │   cuts telemetry to [alert - 8..10 min, alert + 0.5..2 min]
+        ▼
+ Tool server (MCP): describe_case, list_metrics, get_metric, rank_anomalies,
+                    search_logs, trace_summary, call_graph, submit
+        │
+        ▼
+ Agent: Claude, Qwen3-4B, later the LangGraph app ──► ranked root causes
+        │
+        ▼
+ Scorer (the only part that reads the answer) + evidence check
+        │
+        ├──► score tables, cost, latency, traces
+        └──► reward for training the small model
+```
+
+### 4.1 Incident data
+
+We use RCAEval (MIT licence). Three of its sets are relevant:
+
+| Set | Cases | Telemetry | Fault types |
+|---|---|---|---|
+| RE1 | 375 | metrics only | cpu, mem, disk, delay, loss |
+| RE2 | 270 | metrics, logs, traces | cpu, mem, disk, delay, loss, socket |
+| RE3 | 90 | metrics, logs, traces | code-level faults |
+
+Each set covers three demo systems: Online Boutique (OB), Sock Shop (SS) and Train Ticket (TT). We start with **RE2-OB**: 90 cases, made of 6 fault types × 5 services × 3 repeats.
+
+Only 5 of the shop's services ever get a fault: `checkoutservice`, `currencyservice`, `emailservice`, `productcatalogservice` and `recommendationservice`. A model can learn that list and guess well without reading any telemetry. Section 12 covers how we handle that.
+
+RCAEval's `rcaeval-agent export` writes a blind copy of each case (telemetry plus a task file) and keeps the answers in a separate file, `agent_tasks/re2-ob.answers.jsonl`. Each answer gives the service, the fault type and the metric that best shows the fault, such as `checkoutservice_cpu`.
+
+### 4.2 The on-call environment
+
+`pilot/oncall.py` builds two views of each case. Both use the same tools, the same prompt skeleton and the same candidate list. Only the time information differs.
+
+| | Oracle mode (the published setup) | On-call mode (Onset) |
+|---|---|---|
+| What the agent is told | the exact fault start | the alert time and alert text |
+| Telemetry it can see | fault start ± 10 min | from 8–10 min before the alert to 0.5–2 min after it |
+| Default comparison point (the pivot) | the fault start | the alert time |
+
+**The pivot.** Most tools compare "before" against "after" a point in time. In on-call mode that point defaults to the alert, which comes minutes after the real start. The agent can move it (`pivot=<unix seconds>`) to test when a series really changed. This is where the skill shows: a good agent finds the true start, a weak one compares around the wrong time.
+
+**How the alert is made.** The rule is written like a standard Prometheus alert:
+
+- It watches two signals users feel: the website's p90 response time and its error rate.
+- It learns "normal" from the first 5 minutes of the file, which are all before the fault.
+- Every 60 seconds it checks whether the last minute's average is above the normal mean plus 3 standard deviations. The 60-second grid starts at a random offset, so it never lines up with the fault.
+- It fires after two checks in a row (a "for: 1m" rule), then adds 30 seconds, the default Alertmanager grouping delay.
+
+**When users feel nothing.** Some faults barely move the website's response time. In the pilot, frontend p90 latency after the fault, relative to before, was:
+
+| Fault | cpu | disk | socket | delay | mem | loss |
+|---|---|---|---|---|---|---|
+| Latency vs normal | 1.18x | 1.21x | 1.06x | 3.28x | 6.63x | 14.0x |
+
+For those quiet faults the user-facing rule often never fires. A system-wide anomaly detector pages instead: "[FIRING] anomaly detector: unusual behaviour in the system". It names no service, so it gives nothing away. Real tools send pages like this one. In the pilot its firing time was random (1 to 4 minutes after the fault). Phase 1 replaces that with a real detector whose firing time comes from the data (D-005). Results are always reported for the two groups apart: "users felt it" and "detector page".
+
+**Other rules the environment keeps:**
+
+- One candidate list for every case: the union of all cases' lists, so the list carries no hint.
+- An alert never fires in the last minute of the file, so the agent always has at least some data after the page.
+- An alert that would fire before the fault is a false alarm. The pilot skips these and takes the first firing after the fault (open question 5).
+- The task file in each view has `inject_time` and `standard_window` removed.
+
+### 4.3 The tool server (MCP)
+
+`pilot/oncall_mcp.py` is an MCP server over one case. It offers RCAEval's tool set, changed in three ways: the telemetry is cut to the case's window, "inject time" is replaced by a movable pivot, and the case overview shows the alert instead of the fault start.
+
+| Tool | What it returns |
+|---|---|
+| `describe_case` | the system, what is known about timing, the telemetry window, the data available and the candidate services |
+| `list_metrics` | metric names, for all services or for one |
+| `get_metric` | one metric over time, with its mean and max before and after the pivot |
+| `rank_anomalies` | series ranked by how far they moved after the pivot (a BARO-style robust z-score), for metrics, logs, trace latency or trace errors |
+| `search_logs` | log lines matching a pattern, grouped by message, with counts before and after the pivot |
+| `trace_summary` | per service and operation: requests, errors and p50/p90 latency before and after the pivot |
+| `call_graph` | which service calls which, with call counts |
+| `submit` | the final answer: 5 to 10 candidates, most likely first. Ends the case. |
+
+Every agent uses this one server: Claude through Claude Code now, and the LangGraph app later. Qwen uses the same toolkit through a plain Python loop. Each run saves every call (`calls.jsonl`) and every full result (`results.jsonl`). That record is what the evidence check and the error analysis read.
+
+The server builds on RCAEval's tools and is not new in itself. What Onset adds is the time handling: the window, the pivot and the alert.
+
+### 4.4 The agents we test
+
+| Agent | What it is | Why it is here |
+|---|---|---|
+| BARO | a statistical ranker, no language model | the floor: what plain statistics get |
+| No-telemetry prior (phase 2) | guesses from the candidate list alone | measures how much the "only 5 services" pattern gives away |
+| RCAEval reference agent (phase 2) | the benchmark's own simple tool loop (ReAct) | the published agent baseline |
+| Claude Haiku 5.5, Sonnet 5.5, Opus 5.5 | frontier models through `claude -p` | Opus is the ceiling; Haiku is the cheap frontier option |
+| Qwen3-4B-Instruct-2507, base | open model on vLLM | the starting point for training |
+| Qwen3-4B, trained (phase 3) | SFT, then GRPO | the model we build |
+
+**How Claude runs without outside help.** Each case is its own `claude -p` process in an empty temp folder:
+
+- `--setting-sources ""` loads no user settings and no CLAUDE.md. We checked this with a positive control: without the flag, the agent quoted the global CLAUDE.md; with it, it could not.
+- `--tools ""` turns off every built-in tool, so the agent cannot read files or run commands.
+- `--strict-mcp-config` and `--allowedTools mcp__rcaeval` allow only this case's MCP server.
+- `--output-format json` returns the token counts and an API-equivalent cost. Runs use the Claude subscription, so nobody is charged that cost; it is reported to compare models.
+
+### 4.5 Scoring and the evidence check
+
+The scorer is the only code that opens the answers file. It reads each run's submitted ranking and computes the metrics in section 6.
+
+A correct name is not enough on its own. A model can name the right service by luck, or by learning the 5-service pattern. So each answer also gets an evidence check: **an answer is supported only if, before submitting, the run looked at the root service's own evidence (its metrics, logs or traces), and that evidence shows a change.**
+
+The pilot checked only the first half of that rule, as a proxy. The full check reads the saved tool results (`results.jsonl`), so it needs no new model runs. A new check counts only after it agrees with a hand check on a sample of runs.
+
+### 4.6 Training the small model (phase 3)
+
+The goal is close to Haiku-level quality from a model that runs on one GPU at a small cost per case.
+
+**Step 1: supervised fine-tuning (SFT).** Opus and Haiku investigate training cases only. We keep the runs that are both correct and supported, and fine-tune Qwen3-4B with LoRA to imitate them. This teaches the routine and the tool-call format. Without it, reinforcement learning starts from too many broken runs.
+
+**Step 2: reinforcement learning (GRPO).** For each training case, the model runs a group of investigations, for example 8. Each run gets a reward, and the model is pushed toward the runs that scored above their group's average. vLLM generates the runs, and TRL's GRPO trainer runs the tools through its environment hook (`environment_factory`).
+
+**Reward, first draft (to be tuned):**
+
+- most of the credit for the right root service at rank 1, partial credit for the top 3;
+- a bonus for the right fault type (the indicator);
+- full credit only when the answer is supported;
+- a small cost for tool calls past a budget;
+- nothing for no submission or a broken one.
+
+Listing every service does not help, because the top rank carries most of the credit.
+
+Each training case can be replayed with a new alert offset and a new window, so one case yields many different practice runs. Test cases are never used for training.
+
+Reward hacking is when the model finds a way to score without doing the job. Every training eval includes reading a sample of runs by hand to catch it.
+
+### 4.7 The on-call app (phase 4)
+
+A LangGraph app runs the agent as a product. It takes a page, triages it (overview and anomaly rankings), investigates the top suspects, runs the evidence check, and writes an incident note: root cause, supporting evidence, confidence and a suggested next step.
+
+The app uses the same MCP tools. The model is a setting: the trained Qwen on vLLM, or Claude. OpenTelemetry traces every step to Langfuse, with tokens, latency, tool calls and cost.
+
+Training uses a plain loop instead of LangGraph, so the environment does not depend on any agent framework.
+
+### 4.8 The eval gate (phase 4)
+
+On every pull request, CI (GitHub Actions) runs the checks that need no large data: the leak audit on task files, tests for the scorer and the evidence check, and a re-score of saved runs. Full model evals run on demand. They write every result, with its run settings, to a DuckDB file, so each table in the write-up comes from one query.
+
+## 5. One case, start to finish
+
+This is a real pilot case, `re2-ob-0011`.
+
+1. **The fault (hidden).** At 1708475361, a CPU hog started on `checkoutservice`.
+2. **The page.** Website latency barely moved, so the user-facing rule never fired. The detector paged 149 seconds after the fault: "[FIRING] anomaly detector: unusual behaviour in the system".
+3. **What the agent got.** The alert time (1708475510) and telemetry from 1708474918 to 1708475570: about 11 minutes, ending 60 seconds after the page. Nothing about the fault start.
+4. **The investigation (Opus, 10 tool calls).** It read the overview, then ranked anomalies in all four kinds of data around the alert time. It pulled `checkoutservice_cpu` and `redis_diskio`, the two strongest suspects. It moved the pivot to 1708475375, which is where checkoutservice's CPU jumped and 14 seconds after the true start. It re-ranked metrics and read the trace summary around that time, then submitted.
+5. **The answer.** `checkoutservice_cpu` first. Its reasoning: "checkoutservice CPU jumped from about 0.3 to a flat 20 (it hit a ceiling) at about 1708475375 ... redis_diskio shows the same periodic bursts before the fault too, so it is background noise."
+6. **The grade.** Right service at rank 1, right fault type, and the root's own metric was inspected before submitting, so the answer counts as supported.
+
+`redis_diskio` is a decoy: it spikes in most cases whatever the fault is. Here Opus checked it and set it aside. Sonnet often did not (section 7).
+
+## 6. How results are measured
+
+| Metric | Meaning |
+|---|---|
+| svc@1 | the top-ranked service is the root service (RCAEval calls this AC@1) |
+| svc@3 | the root service is in the top 3 services |
+| ind@1 | the top entry is the exact service and fault metric, such as `checkoutservice_cpu` |
+| Avg@5 | the mean of AC@1 to AC@5, RCAEval's headline number (from phase 2) |
+| Supported | the share of correct answers that pass the evidence check |
+| Cost | API-equivalent dollars per case for Claude; GPU time per case for local models |
+| Time, tool calls, tokens | per case |
+
+**Reporting rules:**
+
+- Every number states n (cases), the number of runs, and the cost.
+- From phase 2 on: three runs per setting, with 95% bootstrap confidence intervals.
+- Results are split by alert type ("users felt it" vs "detector page") and by fault type.
+- When the environment, prompt or tools change, every baseline re-runs on the same cases before any comparison.
+
+## 7. What the 1-day check found
+
+The setup: 20 RE2-OB cases chosen to cover every fault type and spread over services, one run each. Claude Code (`claude -p`) ran the Claude models. Qwen3-4B (base) ran on vLLM 0.13 on an Explorer H200 through RCAEval's reference loop, with at most 20 steps.
+
+| Model | Oracle svc@1 | On-call svc@1 | On-call svc@3 | On-call tool calls | On-call $/case |
+|---|---|---|---|---|---|
+| Opus 5.5 | 1.00 | 0.80 | 0.80 | 11.2 | 0.130 |
+| Haiku 5.5 | 1.00 | 0.70 | 0.85 | 17.5 | 0.005 |
+| Qwen3-4B (base) | 0.80 | 0.60 | 0.65 | 12.0 | local |
+| Sonnet 5.5 | 0.45 | 0.50 | 0.65 | 6.2 | 0.038 |
+| BARO | 0.15 | 0.35 | 0.65 | – | – |
+
+What we learned:
+
+- **On-call mode is harder, and the task is not solved.** Opus drops from 1.00 to 0.80 and Haiku from 1.00 to 0.70 once the fault start is hidden.
+- **Naming the fault type is hard even with the start time.** Oracle ind@1 is only 0.55 (Haiku) and 0.60 (Opus).
+- **Strong agents move the pivot.** Opus moved it 1.4 times per on-call case and Haiku 0.4; Sonnet never did. Qwen passed a pivot in most calls (8.6 per case, even in oracle mode), so its count says little.
+- **Correct is not the same as supported.** Every correct on-call answer from Haiku, Opus and Qwen inspected the root service first. 5 of Sonnet's 10 correct on-call answers did not.
+- **Sonnet was lazy.** It made about 5 calls per case and ranked a `redis` series first in 11 of 20 oracle cases and 5 of 20 on-call cases, even though the prompt warns about noisy series. That explains most of its low oracle score.
+- **The base 4B model already uses tools well enough to train.** 0.80 oracle and 0.60 on-call leaves room to improve.
+- **Alerts:** the user-facing rule fired for 11 of 20 cases; the detector paged for the other 9. Median alert delay: 166 seconds.
+
+| Fault | cpu | delay | disk | loss | mem | socket |
+|---|---|---|---|---|---|---|
+| User-facing rule fired | 1 of 4 | 3 of 4 | 2 of 3 | 2 of 3 | 3 of 3 | 0 of 3 |
+
+Not settled yet:
+
+- n = 20 with one run each, so every number has a wide error bar.
+- The drop has two possible causes mixed together: not knowing the start, and seeing less data after it (median about 4 minutes instead of 10). Phase 1 adds a third arm, the exact start with the on-call window, to separate them.
+- BARO scores higher in on-call mode (0.35) than in oracle mode (0.15). We do not know why yet.
+- The detector page's timing was random in the pilot.
+
+## 8. Build plan
+
+About three weeks of focused work. Each phase ends with something that runs and can be shown. Phase 3 is the most likely to run long.
+
+### Phase 0: the 1-day check (done)
+
+Leak audit, oracle and on-call views, MCP server, Claude and Qwen runs on 20 cases. Results in section 7.
+
+### Phase 1: environment v1 (about 5 days)
+
+- Move the pilot code into an `onset/` package with settings in `configs/`, without changing how it behaves.
+- Build the real detector page (D-005).
+- Add the third arm: exact start, on-call window.
+- Export RE2-SS and RE2-TT and run the leak audit on each system.
+- Freeze the train/test split (open question 1).
+- Build evidence check v1 and compare it with a hand check on 10 runs.
+- Store results in DuckDB, with one command that rebuilds every table.
+
+*Done when:* the leak audit is clean on every view, the split is frozen and written down, and one command rebuilds every table.
+
+*You learn:* environment design, data leakage, and keeping evals honest.
+
+### Phase 2: baselines (about 3 days)
+
+- Run BARO, the no-telemetry prior, the RCAEval reference agent, Haiku, Sonnet, Opus and base Qwen on the test split: three arms, three runs each.
+- Record cost, time and tokens for every run.
+- Read 30 failed runs and sort them by cause, such as wrong time, trusted a decoy, stopped too early, or blamed an effect instead of the cause.
+- Make prompt and tool fixes that help every agent, then re-run on the same cases.
+
+*Done when:* there is a baseline table with confidence intervals, a written list of failure causes, and a score for the trained model to beat.
+
+*You learn:* choosing models by evals, cost and latency trade-offs, and error analysis.
+
+### Phase 3: train the small model (about 7 days)
+
+- Run Opus and Haiku on training cases with several alert offsets each, and keep the correct, supported runs.
+- Fine-tune Qwen3-4B with LoRA on them (SFT), then evaluate.
+- Run GRPO with TRL and vLLM using reward v1, with checkpoints that resume across 8-hour cluster jobs.
+- Read sample runs at every eval to catch reward hacking.
+- Compare base, SFT, and SFT + GRPO on the test split.
+
+*Done when:* the trained model beats the base model on the test split with confidence intervals that do not overlap, and its cost per case is reported next to Haiku and Opus. A small or zero gain from RL is reported as it is.
+
+*You learn:* fine-tuning, reinforcement learning with checkable rewards, reward design, serving with vLLM, and planning GPU time.
+
+### Phase 4: the app and shipping (about 5 days)
+
+- Build the LangGraph on-call app.
+- Make the MCP server installable in Claude Code and Claude Desktop.
+- Add OpenTelemetry tracing to Langfuse and the CI eval gate.
+- Write the README results with charts, plus a short write-up.
+- Open an upstream pull request adding on-call mode to RCAEval.
+- Write the LinkedIn post.
+
+*Done when:* someone new can run a case from the README alone, and CI fails a pull request that leaks the fault start or lowers the replay score.
+
+*You learn:* agent frameworks, observability, CI for AI systems, and presenting results.
+
+## 9. Repo map
+
+```
+CLAUDE.md            rules for Claude Code sessions in this repo
+PROJECT.md           this guide
+DECISIONS.md         every design choice, one entry each
+README.md            the short public version
+pyproject.toml       dependencies (uv); RCAEval comes from third_party/
+pilot/               the 1-day check, kept as it ran
+  leak_audit.py      finds every way the fault start or answer can reach an agent
+  oncall.py          builds oracle and on-call views; OnCallToolkit; prompts
+  oncall_mcp.py      MCP server over one case; saves every call and result
+  run_pilot.py       runs Claude (claude -p) and BARO, then scores everything
+  run_qwen.py        runs Qwen3-4B through RCAEval's reference loop
+  RESULTS.md         the pilot results as first written
+cluster/
+  serve_qwen.sbatch  serves Qwen3-4B with vLLM on one Explorer H200
+```
+
+Not in git (rebuilt from the steps in section 10):
+
+```
+third_party/RCAEval/ benchmark code, pinned at commit 3c3e25f (v1.12.3)
+data/                raw RCAEval data (RE2-OB is 8.1 GB)
+agent_tasks/         blind export and the answers file
+views/               oracle and on-call views (hard links into agent_tasks/)
+runs/<mode>-<model>/<case>/
+                     prediction.json, calls.jsonl, results.jsonl, submission.json,
+                     stdout.json, stderr.txt (Claude), trajectory.jsonl (Qwen)
+```
+
+Phase 1 adds `onset/` (env, tools, agents, eval, train, app), `configs/` and `tests/`.
+
+## 10. Running it
+
+Setup, from the repo root:
+
+```bash
+git clone https://github.com/phamquiluan/RCAEval third_party/RCAEval
+git -C third_party/RCAEval checkout 3c3e25f
+uv sync
+uv run rcaeval-agent export --dataset re2-ob --out agent_tasks   # downloads RE2-OB (8.1 GB, about 10 min)
+```
+
+The pilot:
+
+```bash
+uv run python pilot/leak_audit.py agent_tasks/re2-ob             # leak audit over all 90 cases
+uv run python pilot/oncall.py agent_tasks/re2-ob views --cases 20 # builds both views
+uv run python pilot/run_pilot.py run --models haiku sonnet opus --modes oracle oncall --workers 3
+uv run python pilot/run_pilot.py score                            # prints tables, writes runs/scores.csv
+```
+
+Qwen3-4B on the cluster:
+
+```bash
+scp cluster/serve_qwen.sbatch explorer:~ && ssh explorer sbatch serve_qwen.sbatch
+ssh -f -N -L 8000:<node>:8000 explorer        # <node> is printed at the top of the job's log
+uv run python pilot/run_qwen.py --modes oracle oncall
+ssh explorer scancel <jobid>                  # when done
+```
+
+Runs resume: a case that already has a `prediction.json` is skipped.
+
+## 11. Compute
+
+- **Mac:** data prep, Claude runs, scoring. Claude runs use the subscription, and full eval runs use up its limits, so run them on purpose.
+- **Explorer (Northeastern HPC):** vLLM serving and training.
+  - Partitions: `gpu` (jobs up to 8 hours, 1 GPU), `gpu-short` (2 hours), `gpu-interactive`. GPUs include H200 and A100.
+  - The driver is 570.86.15 (CUDA 12.8), so newer vLLM wheels fail. `vllm==0.13.0` with `--torch-backend=cu128` works (torch 2.9.0+cu128).
+  - Install vLLM on the node's local `/tmp` inside the job. The shared scratch disk is too slow.
+  - The cluster's `http_proxy` catches `localhost`. Use `curl --noproxy "*"` for local checks.
+  - Cancel jobs by job id: `scancel <jobid>`.
+- **Training budget:** a 4B model with LoRA fits one H200. Runs longer than 8 hours need checkpoints that resume.
+
+## 12. Risks
+
+| Risk | What we do about it |
+|---|---|
+| The model learns the "only 5 services" pattern instead of the skill | Report the no-telemetry prior; test on a held-out system where the pattern does not carry over |
+| Small samples make claims noisy | Use all 270 RE2 cases, three runs, and confidence intervals |
+| RL adds little at 4B; published gains are about 1–8 points | SFT warm start first; report the gain as it is; the environment and evals carry the project either way |
+| Reward hacking: plausible guesses without evidence | The evidence check is part of the reward; read sample runs at every eval |
+| Generated alerts look unrealistic | The rule follows Prometheus defaults; report results by alert type |
+| Cluster limits: 8-hour cap, queues, the CUDA 12.8 pin | Checkpoint and resume; keep jobs short; stay on vLLM 0.13 |
+| Claude subscription limits | Measure usage before big runs; run full evals sparingly |
+| Disk space | RE2-OB alone is 8.1 GB; check free space before exporting SS and TT |
+
+## 13. Open questions
+
+1. **Train/test split.** Leaning toward holding out one whole system (Train Ticket) as the test, which also breaks the 5-service pattern. Train Ticket is much larger and may be too hard for a 4B model, so we decide with phase 1 numbers.
+2. **The detector page.** Which signal, which threshold, and how to keep it from naming a service through its timing.
+3. **Reward weights** and the tool-call budget.
+4. **RE1 and RE3.** RE1 (375 metrics-only cases) could add training volume. RE3 (code-level faults) could be a harder stretch test.
+5. **False alarms before the fault.** The pilot skips them. Real on-call gets them. Keep skipping, or show them as extra pages?
+6. **Waiting for data.** Should the agent be able to wait for more telemetry after the page? That would make the task longer-horizon.
+
+## 14. Related work
+
+We do not claim to be first. These are the closest pieces of work and how Onset differs:
+
+| Work | What it did | How Onset differs |
+|---|---|---|
+| Hussain & Farrukh (Research Square, Oct 2026) | Shifting the onset by ±120 s broke statistical methods and a single-call LLM pipeline (0.87 → 0.27) | Tool-using agents; alert time from a monitoring rule instead of a fixed shift; a trained model |
+| OpenRCA 2.0 | Re-runs the queries an agent cites as evidence | Evidence check over RCAEval's tools; used in the reward |
+| Cloud-OpsBench | Measures answers that are correct but not supported | Same idea, applied in on-call mode and to training |
+| ThinkFL | GRPO-trained 3B model for root-cause analysis | Trained and tested without the leaked onset |
+| arXiv 2611.02416 | Qwen3-4B trained with DPO for root-cause analysis | GRPO with an evidence-gated reward; on-call mode |
+| OmniSRE | 27B model trained with RL on RCAEval (README only) | Small model, public method, honest test |
+| Buljić (arXiv 2609.27069) | With only 5 faulted services, a model with no telemetry reaches Avg@5 0.488 | We report that prior and test on a held-out system |
+| Resolve AI SRE-1 (Nov 2026) | 27B model for SRE work, trained with RL only | Open, reproducible, small |
+
+## 15. Words used here
+
+- **On-call:** the engineer whose turn it is to respond when something breaks.
+- **Page / alert:** the message a monitoring rule sends when a signal crosses a threshold.
+- **Root cause:** the service where the fault started, and what kind of fault it is.
+- **Fault injection:** breaking a service on purpose (CPU hog, memory leak, network delay, packet loss, disk load, socket faults) to create a case with a known answer.
+- **Onset:** the moment the fault starts. Hidden from the agent in on-call mode.
+- **Pivot:** the point in time the tools use to split "before" from "after".
+- **p90 latency:** the response time that 90% of requests beat.
+- **Telemetry:** metrics, logs and traces together.
+- **BARO:** a statistical method that ranks series by how much they changed after a point in time.
+- **ReAct:** the basic agent loop: think, call a tool, read the result, repeat.
+- **MCP (Model Context Protocol):** a standard way to give any AI app a set of tools.
+- **SFT (supervised fine-tuning):** training a model to copy example answers.
+- **GRPO:** a reinforcement-learning method that compares a group of attempts at the same task and pushes the model toward the better ones.
+- **LoRA:** training a small add-on to the model instead of all its weights. Cheaper and faster.
+- **vLLM:** a fast server for running open models.
+- **LangGraph:** a framework for building agents as graphs of steps.
+- **AC@k:** the share of cases where the root cause is in the top k answers.
+- **Reward hacking:** when a model finds a way to score well without doing the real task.
