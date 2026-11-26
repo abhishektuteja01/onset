@@ -2,9 +2,15 @@
 
 Onset is an AI agent that finds the root cause of an outage in a microservice system. It is tested the way on-call really works: it starts from an alert and is never told the exact second the fault began.
 
-This file explains what the project is, how each part works, what we have measured so far, and what comes next. The reason behind each design choice is in `DECISIONS.md`.
+This file explains what the project is, how each part works, what we have measured so far, and what comes next. The design choices that matter, and why, are in `DECISIONS.md`.
 
-**Status:** phase 0 (the 1-day check) is done. Phase 1 is next.
+## Status and next step
+
+- **Done:** phase 0, the 1-day check (section 7).
+- **Next:** step 1, tidy the code (section 8).
+- **Open issues:**
+  - `pilot/run_pilot.py score` crashes when `runs/scores.csv` already exists, because it treats the file as a run folder. Fix: skip anything that isn't a folder.
+  - The readiness check in `cluster/serve_qwen.sbatch` can pass when the server is not ready, because the cluster proxy answers requests to `localhost`. Fix: `curl --noproxy "*"`.
 
 ## Contents
 
@@ -285,68 +291,91 @@ Not settled yet:
 
 ## 8. Build plan
 
-About three weeks of focused work. Each phase ends with something that runs and can be shown. Phase 3 is the most likely to run long.
+About three weeks of focused work, in 15 steps. Each step lists what it teaches and the decision it needs, with Claude's pick. Each phase ends with something that runs and can be shown. Phase 3 is the most likely to run long.
+
+Every step runs the same way:
+1. Claude explains the step and its choices, and gives a pick.
+2. You decide.
+3. Claude builds it.
+4. You both read the results.
+5. The decision goes in `DECISIONS.md` if it matters.
+6. You explain the step back in a few sentences.
 
 ### Phase 0: the 1-day check (done)
 
-Leak audit, oracle and on-call views, MCP server, Claude and Qwen runs on 20 cases. Results in section 7.
+Leak audit, oracle and on-call views, the MCP server, and Claude and Qwen runs on 20 cases. Results are in section 7.
 
-### Phase 1: environment v1 (about 5 days)
+### Phase 1: make the exam fair and solid (about 5 days)
 
-- Move the pilot code into an `onset/` package with settings in `configs/`, without changing how it behaves.
-- Build the real detector page (D-005).
-- Add the third arm: exact start, on-call window.
-- Export RE2-SS and RE2-TT and run the leak audit on each system.
-- Freeze the train/test split (open question 1).
-- Build evidence check v1 and compare it with a hand check on 10 runs.
-- Store results in DuckDB, with one command that rebuilds every table.
+1. **Tidy the code.** Move `pilot/` into an `onset/` package, with settings in `configs/`, without changing how it behaves. Fix the open issues listed in Status.
+   - Learn: how an AI project is laid out, and why settings stay out of logic.
+   - Decide: the layout. *Pick: one package with env, tools, agents, eval, train and app parts.*
+2. **Build the real detector page** for faults users don't feel (D-005).
+   - Learn: how monitoring alerts work: baselines, thresholds and false alarms.
+   - Decide: what it watches, how sensitive it is, and whether false alarms before the fault are skipped or shown. *Pick: watch every service's metrics, fire when several move together, and keep skipping false alarms for now.*
+3. **Add the third arm: exact start, on-call window.** If scores drop here too, part of the on-call drop comes from seeing less data, not only from the hidden start.
+   - Learn: changing one thing at a time to find what causes an effect (an ablation).
+   - Decide: nothing.
+4. **Export RE2-SS and RE2-TT** and run the leak audit on each system.
+   - Learn: data leakage, meaning how answers sneak into a test.
+   - Decide: RE2 only, or RE1 as well (375 more cases, metrics only)? *Pick: RE2 only for now.*
+5. **Freeze the train/test split.**
+   - Learn: why only unseen cases give an honest score, and how shortcuts like the 5-service pattern push it up.
+   - Decide: hold out a whole system, or part of each system? *Pick: decide with step 4's numbers; leaning toward holding out Train Ticket.*
+6. **Build evidence check v1 and the results store.** Compare the check with a hand check on 10 runs. Store every result in DuckDB, with one command that rebuilds every table.
+   - Learn: graders and verifiers, the part training depends on.
+   - Decide: how strict the check is. *Pick: the run looked at the root service's own data, and that data shows a change.*
 
-*Done when:* the leak audit is clean on every view, the split is frozen and written down, and one command rebuilds every table.
+*Phase 1 is done when* the leak audit is clean on every view, the split is frozen and written down, and one command rebuilds every table.
 
-*You learn:* environment design, data leakage, and keeping evals honest.
+### Phase 2: measure everyone (about 3 days)
 
-### Phase 2: baselines (about 3 days)
+7. **Run every agent on the test split.** That means BARO, the no-telemetry prior, the RCAEval reference agent, Haiku, Sonnet, Opus and base Qwen: three arms, three runs each, recording cost, time and tokens.
+   - Learn: evals, confidence intervals, and trade-offs between cost and speed.
+   - Decide: which models, and how many runs. More runs give surer numbers but use more of the Claude subscription. *Pick: all of the above, three runs.*
+8. **Read 30 failed runs** and sort them by cause. Then fix the prompt and tools, and re-run on the same cases.
+   - Learn: error analysis, the skill the job uses most.
+   - Decide: which fixes to make. *Rule: a fix must help every agent, so the comparison stays fair.*
 
-- Run BARO, the no-telemetry prior, the RCAEval reference agent, Haiku, Sonnet, Opus and base Qwen on the test split: three arms, three runs each.
-- Record cost, time and tokens for every run.
-- Read 30 failed runs and sort them by cause, such as wrong time, trusted a decoy, stopped too early, or blamed an effect instead of the cause.
-- Make prompt and tool fixes that help every agent, then re-run on the same cases.
-
-*Done when:* there is a baseline table with confidence intervals, a written list of failure causes, and a score for the trained model to beat.
-
-*You learn:* choosing models by evals, cost and latency trade-offs, and error analysis.
+*Phase 2 is done when* there is a baseline table with confidence intervals, a written list of failure causes, and a score for the trained model to beat.
 
 ### Phase 3: train the small model (about 7 days)
 
-- Run Opus and Haiku on training cases with several alert offsets each, and keep the correct, supported runs.
-- Fine-tune Qwen3-4B with LoRA on them (SFT), then evaluate.
-- Run GRPO with TRL and vLLM using reward v1, with checkpoints that resume across 8-hour cluster jobs.
-- Read sample runs at every eval to catch reward hacking.
-- Compare base, SFT, and SFT + GRPO on the test split.
+9. **Collect teacher runs.** Run Opus and Haiku on training cases, with several alert offsets each, and keep the runs that are correct and supported.
+   - Learn: what makes training data good.
+   - Decide: how many runs, and what counts as good. *Pick: correct and supported only, a few hundred runs.*
+10. **Fine-tune Qwen3-4B with LoRA on those runs (SFT)** on the cluster, then evaluate it.
+    - Learn: fine-tuning, LoRA, and GPU jobs on Slurm.
+    - Decide: when it is good enough to move on. *Pick: when it clearly beats the base model on a validation set drawn from training cases (never the test split).*
+11. **Run GRPO** with TRL and vLLM. Save checkpoints that let a run resume across 8-hour jobs, and read sample runs at every eval.
+    - Learn: reinforcement learning, reward design, and reward hacking.
+    - Decide: the reward recipe (credit for service, fault type and evidence; the tool-call budget) and the group size. *Pick: start from the draft in section 4.6, with groups of 8.*
+12. **Final exam:** base vs SFT vs SFT + GRPO vs Claude, on the test split.
+    - Learn: how to report a result honestly, including a small one.
+    - Decide: which model the app uses. *Pick: the best score per dollar.*
 
-*Done when:* the trained model beats the base model on the test split with confidence intervals that do not overlap, and its cost per case is reported next to Haiku and Opus. A small or zero gain from RL is reported as it is.
-
-*You learn:* fine-tuning, reinforcement learning with checkable rewards, reward design, serving with vLLM, and planning GPU time.
+*Phase 3 is done when* the trained model beats the base model on the test split with confidence intervals that do not overlap, and its cost per case is reported next to Haiku and Opus. A small or zero gain from RL is reported as it is.
 
 ### Phase 4: the app and shipping (about 5 days)
 
-- Build the LangGraph on-call app.
-- Make the MCP server installable in Claude Code and Claude Desktop.
-- Add OpenTelemetry tracing to Langfuse and the CI eval gate.
-- Write the README results with charts, plus a short write-up.
-- Open an upstream pull request adding on-call mode to RCAEval.
-- Write the LinkedIn post.
+13. **Build the on-call app** with LangGraph: a page goes in, the agent investigates, and an incident note comes out.
+    - Learn: agent frameworks, and how to turn a model into a product.
+    - Decide: what the note shows, and which model runs it. *Pick: root cause, evidence, confidence and next step; the trained Qwen by default, with Claude as a setting.*
+14. **Add tracing and the CI eval gate,** and make the MCP server installable in Claude Code and Claude Desktop.
+    - Learn: observability, and how to test AI systems automatically.
+    - Decide: what blocks a pull request. *Pick: any leak, or a drop in the replay score.*
+15. **Write it up.** README results with charts, a short write-up, an upstream pull request adding on-call mode to RCAEval, and the LinkedIn post.
+    - Learn: how to present results so others trust them.
+    - Decide: the headline claim. *Pick: the strongest claim the numbers support, with n and cost beside it.*
 
-*Done when:* someone new can run a case from the README alone, and CI fails a pull request that leaks the fault start or lowers the replay score.
-
-*You learn:* agent frameworks, observability, CI for AI systems, and presenting results.
+*Phase 4 is done when* someone new can run a case from the README alone, and CI fails a pull request that leaks the fault start or lowers the replay score.
 
 ## 9. Repo map
 
 ```
 CLAUDE.md            rules for Claude Code sessions in this repo
 PROJECT.md           this guide
-DECISIONS.md         every design choice, one entry each
+DECISIONS.md         the design choices that matter, and why
 README.md            the short public version
 pyproject.toml       dependencies (uv); RCAEval comes from third_party/
 pilot/               the 1-day check, kept as it ran

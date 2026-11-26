@@ -51,6 +51,6 @@ uv run python pilot/run_pilot.py score
 ## More
 
 - [PROJECT.md](PROJECT.md): how it works, full results, build plan, related work
-- [DECISIONS.md](DECISIONS.md): every design choice and why
+- [DECISIONS.md](DECISIONS.md): the main design choices and why
 
 Built on [RCAEval](https://github.com/phamquiluan/RCAEval) (MIT).

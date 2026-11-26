@@ -1,17 +1,33 @@
 # CLAUDE.md
 
-Onset is an on-call root-cause agent for microservices, tested without being told when the fault started. `PROJECT.md` explains how everything works and the build plan; `DECISIONS.md` holds every design choice. Read the section you need, not the whole file.
+Onset is an on-call root-cause agent for microservices, tested without being told when the fault started. `PROJECT.md` explains how everything works and gives the build plan. `DECISIONS.md` holds the design choices that matter. Read the section you need, not the whole file.
 
 ## How to work here
 
 - Explain a code change and its tests before making it. Start after the user says OK.
 - Pick the best option and ask for a yes; don't hand back a menu.
 - The user is learning AI engineering through this project. When you make a design choice, name it and its main trade-off in one line.
-- A new design choice gets a `DECISIONS.md` entry in the same commit that makes it.
 - Settings (models, paths, seeds, splits, alert rule, reward weights) live in config files or CLI flags, never inside logic.
 - Tests cover edge cases and leak checks, not plain wiring. Keep them green.
 - Use `uv run` for every command.
 - Commits: `type(scope): what changed`, one line.
+
+## Each session and each step
+
+Start every session by reading "Status and next step" at the top of `PROJECT.md`. Then work one step of `PROJECT.md` §8 at a time:
+
+1. Explain the step and its choices in plain words, with your pick.
+2. The user decides.
+3. Build it, following "How to work here".
+4. Run it and read the results with the user.
+5. Update Status, and `DECISIONS.md` if the choice qualifies (see below).
+6. Ask the user to explain the step back in 2–3 sentences, and fill any gaps.
+
+## Keep Status and DECISIONS.md lean
+
+- Status holds only three things: what is done (one line), the next step, and open issues. Remove an item as soon as it is resolved.
+- `DECISIONS.md` gets an entry only for a choice that changes how Onset works or how it is measured. Routine edits, fixes, settings and setup details don't qualify. Add the entry in the same commit as the change.
+- When a decision changes, edit its entry. When it no longer applies, delete the entry. Git keeps the history.
 
 ## Rules that protect the results
 
