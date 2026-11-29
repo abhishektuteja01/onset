@@ -1,0 +1,21 @@
+"""Load settings from a TOML file in configs/."""
+
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT = ROOT / "configs" / "default.toml"
+
+
+def load(path=None):
+    """Settings as a nested dict. Paths under [paths] become absolute Path objects."""
+    path = Path(path or DEFAULT)
+    cfg = tomllib.loads(path.read_text())
+    cfg["paths"] = {k: (ROOT / v).resolve() for k, v in cfg["paths"].items()}
+    cfg["source"] = path.resolve()
+    return cfg
+
+
+def dump(cfg):
+    """The exact text of the config file, to save next to a run."""
+    return Path(cfg["source"]).read_text()

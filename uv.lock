@@ -915,13 +915,21 @@ wheels = [
 [[package]]
 name = "onset"
 version = "0.1.0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "rcaeval", extra = ["agent"] },
 ]
 
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
 [package.metadata]
 requires-dist = [{ name = "rcaeval", extras = ["agent"], editable = "third_party/RCAEval" }]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest" }]
 
 [[package]]
 name = "openai"

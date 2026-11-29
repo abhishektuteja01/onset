@@ -1,0 +1,57 @@
+# Onset settings. Code reads every tunable value from here; nothing below is hard-coded in logic.
+# Paths are relative to the repo root.
+
+[paths]
+agent_tasks = "agent_tasks"   # blind export from `rcaeval-agent export` (holds the answers file)
+views = "views"               # oracle and on-call views built by `onset views`
+runs = "runs"                 # one folder per <mode>-<model>, one subfolder per case
+
+[cases]
+dataset = "re2-ob"
+n = 20        # cases in the view, spread over fault types and services
+seed = 0      # picks the cases and drives every random draw in the views
+
+# User-facing alert rule, written like a Prometheus rule.
+[alert]
+baseline_s = 300           # learn "normal" from the first 5 minutes of the file (all before the fault)
+min_baseline_points = 30   # fewer samples than this and the rule cannot fire
+eval_every_s = 60          # Prometheus default evaluation interval
+for_evals = 2              # condition must hold on 2 checks in a row ("for: 1m")
+group_wait_s = 30          # Alertmanager default group_wait, added to the firing time
+threshold_sd = 3           # fire when the last minute's mean > baseline mean + 3 sd
+min_sd_frac = 0.05         # sd floor, as a fraction of the baseline mean, so flat series don't fire on noise
+
+[[alert.signals]]
+column = "frontend_latency-90"
+label = "frontend p90 latency"
+
+[[alert.signals]]
+column = "frontend_error"
+label = "frontend error rate"
+
+# Page used when the user-facing rule never fires. Pilot version: random delay. Step 2 replaces it.
+[detector]
+text = "[FIRING] anomaly detector: unusual behaviour in the system"
+delay_s = [60, 240]
+
+# On-call telemetry window: [alert - before, alert + after], drawn uniformly per case.
+[window]
+before_alert_s = [480, 600]
+after_alert_s = [30, 120]
+min_tail_s = 60            # an alert never fires in the last minute of the file
+
+[claude]
+models = ["haiku", "sonnet", "opus"]   # `claude --model` aliases
+modes = ["oracle", "oncall"]
+workers = 3
+timeout_s = 900
+
+[qwen]
+name = "qwen4b"                                  # run folder name: runs/<mode>-qwen4b
+model = "openai/Qwen/Qwen3-4B-Instruct-2507"     # LiteLLM model id for the vLLM server
+api_base = "http://localhost:8000/v1"            # vLLM through the SSH tunnel
+max_steps = 20
+modes = ["oracle", "oncall"]
+
+[baro]
+top_k = 10
