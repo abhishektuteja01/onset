@@ -25,10 +25,10 @@ Each entry gives:
 
 ## D-003: On-call mode hides the fault start and crops the window
 - 2026-11-23 · accepted
-- Decision: on-call views drop `inject_time` and `standard_window` and cut telemetry to [alert − 8..10 min, alert + 0.5..2 min].
+- Decision: on-call views drop `inject_time` and `standard_window` and cut telemetry to [alert − 8..10 min, alert + 0.5..2 min]. The files themselves are cropped, not only what the tools return.
 - Why: in 88 of 90 cases the fault starts at the exact middle of the metrics file, so dropping the two fields still leaks it.
 - Instead of: deleting the fields only, or shifting the start by a fixed offset.
-- Evidence: `pilot/leak_audit.py`.
+- Evidence: `uv run onset audit` (`onset/env/audit.py`).
 
 ## D-004: One candidate list for every case
 - 2026-11-23 · accepted
@@ -48,7 +48,7 @@ Each entry gives:
 - Decision: each case runs in its own `claude -p` process, in an empty temp folder, with `--setting-sources ""`, `--tools ""`, `--strict-mcp-config` and `--allowedTools mcp__rcaeval`.
 - Why: it uses the subscription with no API key. A positive control showed that `--setting-sources ""` keeps the global CLAUDE.md out of the agent.
 - Instead of: RCAEval's `--bare` preset (needs `ANTHROPIC_API_KEY`), or running cases inside one session (shared context).
-- Evidence: `pilot/run_pilot.py` (`claude_cmd`).
+- Evidence: `onset/agents/claude.py` (`claude_cmd`).
 
 ## D-007: Baselines are BARO, a no-telemetry prior and RCAEval's reference agent
 - 2026-11-24 · accepted

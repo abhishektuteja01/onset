@@ -43,9 +43,10 @@ git clone https://github.com/phamquiluan/RCAEval third_party/RCAEval
 git -C third_party/RCAEval checkout 3c3e25f
 uv sync
 uv run rcaeval-agent export --dataset re2-ob --out agent_tasks
-uv run python pilot/oncall.py agent_tasks/re2-ob views --cases 20
-uv run python pilot/run_pilot.py run --models haiku --modes oracle oncall
-uv run python pilot/run_pilot.py score
+uv run onset views
+uv run onset audit
+uv run onset run --models haiku
+uv run onset score
 ```
 
 ## More

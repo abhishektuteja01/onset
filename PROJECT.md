@@ -6,11 +6,10 @@ This file explains what the project is, how each part works, what we have measur
 
 ## Status and next step
 
-- **Done:** phase 0, the 1-day check (section 7).
-- **Next:** step 1, tidy the code (section 8).
+- **Done:** step 1. The pilot is now the `onset` package, with settings in `configs/default.toml`; it reproduces every phase 0 tool result and score (pilot code: `git checkout phase0`).
+- **Next:** step 2, the real detector page (section 8).
 - **Open issues:**
-  - `pilot/run_pilot.py score` crashes when `runs/scores.csv` already exists, because it treats the file as a run folder. Fix: skip anything that isn't a folder.
-  - The readiness check in `cluster/serve_qwen.sbatch` can pass when the server is not ready, because the cluster proxy answers requests to `localhost`. Fix: `curl --noproxy "*"`.
+  - In `re2-ob-0021` the user-facing rule fired 660 s after the fault, so the on-call window starts 159 s after the fault and the agent never sees the onset. Decide in step 2 whether a window may miss the onset.
 
 ## Contents
 
@@ -65,7 +64,7 @@ RCAEval is a public benchmark for this task. It holds 735 recorded incidents fro
 
 Each RE2 case holds 24 minutes of telemetry. Its task file gives the agent `inject_time`, the exact second the fault began, and a `standard_window` of 10 minutes on each side of it.
 
-Deleting those two fields is not enough. Our leak audit (`pilot/leak_audit.py`, run over all 90 RE2-OB cases) found:
+Deleting those two fields is not enough. Our leak audit (`onset/env/audit.py`, run over all 90 RE2-OB cases) found:
 
 - **The fault start sits at the exact middle of the metrics file in 88 of 90 cases.** Anyone can find it by taking the midpoint of the file.
 - **No log line names the fault-injection tool**, so the logs do not give it away.
@@ -113,7 +112,7 @@ RCAEval's `rcaeval-agent export` writes a blind copy of each case (telemetry plu
 
 ### 4.2 The on-call environment
 
-`pilot/oncall.py` builds two views of each case. Both use the same tools, the same prompt skeleton and the same candidate list. Only the time information differs.
+`onset/env/views.py` builds two views of each case, and writes each case's files cut to its window. Both use the same tools, the same prompt skeleton and the same candidate list. Only the time information differs.
 
 | | Oracle mode (the published setup) | On-call mode (Onset) |
 |---|---|---|
@@ -147,7 +146,7 @@ For those quiet faults the user-facing rule often never fires. A system-wide ano
 
 ### 4.3 The tool server (MCP)
 
-`pilot/oncall_mcp.py` is an MCP server over one case. It offers RCAEval's tool set, changed in three ways: the telemetry is cut to the case's window, "inject time" is replaced by a movable pivot, and the case overview shows the alert instead of the fault start.
+`onset/tools/mcp_server.py` is an MCP server over one case. It offers RCAEval's tool set, changed in three ways: the telemetry is cut to the case's window, "inject time" is replaced by a movable pivot, and the case overview shows the alert instead of the fault start.
 
 | Tool | What it returns |
 |---|---|
@@ -378,13 +377,16 @@ PROJECT.md           this guide
 DECISIONS.md         the design choices that matter, and why
 README.md            the short public version
 pyproject.toml       dependencies (uv); RCAEval comes from third_party/
-pilot/               the 1-day check, kept as it ran
-  leak_audit.py      finds every way the fault start or answer can reach an agent
-  oncall.py          builds oracle and on-call views; OnCallToolkit; prompts
-  oncall_mcp.py      MCP server over one case; saves every call and result
-  run_pilot.py       runs Claude (claude -p) and BARO, then scores everything
-  run_qwen.py        runs Qwen3-4B through RCAEval's reference loop
-  RESULTS.md         the pilot results as first written
+configs/default.toml every setting: cases, seed, alert rule, window, models, paths
+onset/
+  cli.py             the one command: uv run onset <audit|views|run|run-qwen|qwen-check|score>
+  config.py          loads the settings file
+  env/               the exam: alerts.py (alert rule, detector), views.py (oracle + on-call views),
+                     audit.py (leak audit of the export and of built views)
+  tools/             what the agent calls: toolkit.py (window, pivot), mcp_server.py (logs every call)
+  agents/            prompts.py, claude.py (claude -p), qwen.py (vLLM + qwen-check), baro.py
+  eval/              the only code that reads answers: answers.py, cases.py (picks cases), score.py
+tests/               edge cases, leak checks, and equivalence with the phase 0 pilot
 cluster/
   serve_qwen.sbatch  serves Qwen3-4B with vLLM on one Explorer H200
 ```
@@ -396,12 +398,12 @@ third_party/RCAEval/ benchmark code, pinned at commit 3c3e25f (v1.12.3)
 data/                raw RCAEval data (RE2-OB is 8.1 GB)
 agent_tasks/         blind export and the answers file
 views/               oracle and on-call views (hard links into agent_tasks/)
-runs/<mode>-<model>/<case>/
+runs/<mode>-<model>/  config.toml (the settings used), then one folder per case:
                      prediction.json, calls.jsonl, results.jsonl, submission.json,
                      stdout.json, stderr.txt (Claude), trajectory.jsonl (Qwen)
 ```
 
-Phase 1 adds `onset/` (env, tools, agents, eval, train, app), `configs/` and `tests/`.
+Phase 3 adds `onset/train/` and phase 4 adds `onset/app/`.
 
 ## 10. Running it
 
@@ -414,13 +416,14 @@ uv sync
 uv run rcaeval-agent export --dataset re2-ob --out agent_tasks   # downloads RE2-OB (8.1 GB, about 10 min)
 ```
 
-The pilot:
+Build, check, run, score:
 
 ```bash
-uv run python pilot/leak_audit.py agent_tasks/re2-ob             # leak audit over all 90 cases
-uv run python pilot/oncall.py agent_tasks/re2-ob views --cases 20 # builds both views
-uv run python pilot/run_pilot.py run --models haiku sonnet opus --modes oracle oncall --workers 3
-uv run python pilot/run_pilot.py score                            # prints tables, writes runs/scores.csv
+uv run onset views                  # builds both views
+uv run onset audit                  # leak audit over all 90 cases, then the built views
+uv run onset run                    # Claude models in configs/default.toml, plus BARO
+uv run onset score                  # prints tables, writes runs/scores.csv
+uv run pytest
 ```
 
 Qwen3-4B on the cluster:
@@ -428,7 +431,8 @@ Qwen3-4B on the cluster:
 ```bash
 scp cluster/serve_qwen.sbatch explorer:~ && ssh explorer sbatch serve_qwen.sbatch
 ssh -f -N -L 8000:<node>:8000 explorer        # <node> is printed at the top of the job's log
-uv run python pilot/run_qwen.py --modes oracle oncall
+uv run onset qwen-check                       # PASS before running
+uv run onset run-qwen
 ssh explorer scancel <jobid>                  # when done
 ```
 

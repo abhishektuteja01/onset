@@ -42,11 +42,13 @@ Start every session by reading "Status and next step" at the top of `PROJECT.md`
 
 ```bash
 uv sync                                                          # after cloning third_party/RCAEval (PROJECT.md §10)
-uv run python pilot/leak_audit.py agent_tasks/re2-ob             # leak audit
-uv run python pilot/oncall.py agent_tasks/re2-ob views --cases 20 # build oracle + on-call views
-uv run python pilot/run_pilot.py run --models haiku sonnet opus --modes oracle oncall --workers 3
-uv run python pilot/run_pilot.py score
-uv run python pilot/run_qwen.py --modes oracle oncall            # needs the vLLM tunnel on :8000
+uv run onset audit                  # leak audit: blind export + built views (exits 1 on a view leak)
+uv run onset views                  # build oracle + on-call views (settings in configs/default.toml)
+uv run onset run --models haiku     # Claude + BARO over the views (uses the subscription)
+uv run onset score                  # grade every run, write runs/scores.csv
+uv run onset qwen-check             # PASS/FAIL: vLLM tunnel on :8000 answers a tool call
+uv run onset run-qwen               # Qwen over the views
+uv run pytest                       # tests; data-dependent ones skip without views/ and runs/
 ```
 
 ## Gotchas
@@ -56,4 +58,4 @@ uv run python pilot/run_qwen.py --modes oracle oncall            # needs the vLL
 - `rcaeval-agent export --data-root X` turns the download off. Leave it out on a first export.
 - Claude runs use the subscription. Full eval runs use up its limits, so run them on purpose, not as quick checks.
 - Explorer: `ssh explorer`. The cluster `http_proxy` catches `localhost`, so use `curl --noproxy "*"`. Reach vLLM with `ssh -f -N -L 8000:<node>:8000 explorer`. Cancel by job id (`scancel <jobid>`). `gpu` caps jobs at 8 h and `gpu-short` at 2 h.
-- `pilot/` is kept as it ran, to reproduce the phase 0 numbers. New code goes in the package that phase 1 adds.
+- The phase 0 pilot scripts are gone; `git checkout phase0` restores them. `tests/test_equivalence.py` proves the package reproduces their tool results and scores.
