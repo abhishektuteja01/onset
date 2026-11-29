@@ -14,9 +14,12 @@ def save_config(cfg, out_dir):
 
 
 def cmd_audit(cfg, a):
-    from onset.env.audit import audit_raw
+    from onset.env.audit import audit_raw, audit_views
 
-    audit_raw(cfg)
+    if a.target in ("raw", "all"):
+        audit_raw(cfg)
+    if a.target in ("views", "all") and audit_views(cfg):
+        raise SystemExit(1)
 
 
 def cmd_views(cfg, a):
@@ -76,6 +79,15 @@ def cmd_run_qwen(cfg, a):
                       flush=True)
 
 
+def cmd_qwen_check(cfg, a):
+    from onset.agents.qwen import check
+
+    ok, detail = check(cfg["qwen"])
+    print(("PASS" if ok else "FAIL") + ": " + detail)
+    if not ok:
+        raise SystemExit(1)
+
+
 def cmd_score(cfg, a):
     from onset.eval.score import score_runs, summarize
 
@@ -91,7 +103,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="onset", description=__doc__)
     ap.add_argument("--config", help="settings file (default: configs/default.toml)")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("audit", help="leak audit of the blind export")
+    au = sub.add_parser("audit", help="leak audit: the blind export (raw), the built views, or both")
+    au.add_argument("--target", choices=["raw", "views", "all"], default="all")
     sub.add_parser("views", help="build the oracle and on-call views")
     r = sub.add_parser("run", help="run Claude models and BARO over the views")
     r.add_argument("--models", nargs="+")
@@ -99,11 +112,12 @@ def main(argv=None):
     r.add_argument("--workers", type=int)
     q = sub.add_parser("run-qwen", help="run Qwen through the vLLM tunnel")
     q.add_argument("--modes", nargs="+")
+    sub.add_parser("qwen-check", help="one tool-call request to the vLLM server: PASS or FAIL")
     sub.add_parser("score", help="grade every run, write runs/scores.csv")
     a = ap.parse_args(argv)
     cfg = config.load(a.config)
     {"audit": cmd_audit, "views": cmd_views, "run": cmd_run, "run-qwen": cmd_run_qwen,
-     "score": cmd_score}[a.cmd](cfg, a)
+     "qwen-check": cmd_qwen_check, "score": cmd_score}[a.cmd](cfg, a)
 
 
 if __name__ == "__main__":

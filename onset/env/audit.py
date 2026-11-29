@@ -76,3 +76,52 @@ def audit_raw(cfg):
     print("   most common (fault, missing indicator type):", missing_by_fault.most_common(8))
     df.to_csv(task_dir.parent / f"{task_dir.name}.leak_audit.csv", index=False)
     return df
+
+
+def audit_views(cfg):
+    """Check every built view for leaks. Returns a list of problems; empty means clean.
+
+    1. no answers file anywhere under views/
+    2. no task.json carries inject_time or standard_window
+    3. every case shares one candidate list (D-004)
+    4. every file's time range sits inside the case's [data_start, data_end]
+    Also prints where the true fault start falls inside each on-call window: it should vary
+    from case to case, not sit at a fixed spot.
+    """
+    from onset.env.views import MODES, ROW_FILES, SERIES_FILES, LEAKY_KEYS, view_dir
+    from RCAEval.agent.toolkit import to_seconds
+
+    root = cfg["paths"]["views"]
+    problems = [f"answers file in views: {p}" for p in root.rglob("*answers*")]
+    raw_dir = cfg["paths"]["agent_tasks"] / cfg["cases"]["dataset"] / "cases"
+    for mode in MODES:
+        view = view_dir(cfg, mode)
+        if not view.exists():
+            problems.append(f"missing view {view}")
+            continue
+        lists, positions = set(), []
+        for case in sorted((view / "cases").iterdir()):
+            t = json.loads((case / "task.json").read_text())
+            problems += [f"{mode}/{case.name}: task.json has {k}" for k in LEAKY_KEYS if k in t]
+            lists.add((tuple(t["candidate_services"]), tuple(t["candidate_indicators"])))
+            start, end = t["data_start"], t["data_end"]
+            for name, col in {**SERIES_FILES, **ROW_FILES}.items():
+                if not (case / name).exists():
+                    continue
+                ts = to_seconds(pd.read_csv(case / name, usecols=[col], dtype=str)[col]).dropna()
+                if len(ts) and (ts.min() < start or ts.max() > end):
+                    problems.append(f"{mode}/{case.name}/{name}: data {ts.min():.0f}..{ts.max():.0f} "
+                                    f"outside window {start}..{end}")
+            if mode == "oncall" and (raw_dir / case.name / "task.json").exists():
+                inject = json.loads((raw_dir / case.name / "task.json").read_text())["inject_time"]
+                positions.append((inject - start) / (end - start))
+        if len(lists) > 1:
+            problems.append(f"{mode}: cases have {len(lists)} different candidate lists")
+        if positions:
+            p = pd.Series(positions)
+            print(f"{mode}: fault position inside the window (0 = start, 1 = end): "
+                  f"min {p.min():.2f}, median {p.median():.2f}, max {p.max():.2f}, sd {p.std():.2f}")
+    print(f"view audit: {len(problems)} problem(s)")
+    for p in problems:
+        print("  -", p)
+    return problems

@@ -23,11 +23,12 @@ $ENV/bin/vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --host 0.0.0.0 \
   --max-model-len 32768 --enable-auto-tool-choice --tool-call-parser hermes \
   --gpu-memory-utilization 0.85 > /tmp/$USER-vllm.log 2>&1 &
 for i in $(seq 1 120); do
-  curl -s localhost:8000/v1/models >/dev/null && { date +"READY %T"; break; }
+  curl -sf --noproxy "*" localhost:8000/v1/models >/dev/null && { date +"READY %T"; break; }
   sleep 10
 done
+curl -sf --noproxy "*" localhost:8000/v1/models >/dev/null || { echo "NOT_READY"; tail -20 /tmp/$USER-vllm.log; exit 1; }
 tail -5 /tmp/$USER-vllm.log
-curl -s localhost:8000/v1/chat/completions -H 'Content-Type: application/json' -d '{
+curl -s --noproxy "*" localhost:8000/v1/chat/completions -H 'Content-Type: application/json' -d '{
  "model":"Qwen/Qwen3-4B-Instruct-2507","messages":[{"role":"user","content":"What is the CPU of cartservice? Use the tool."}],
  "tools":[{"type":"function","function":{"name":"get_metric","description":"Get one metric","parameters":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}}}]}' | head -c 800; echo
 echo "TOOLCALL_TEST_DONE"

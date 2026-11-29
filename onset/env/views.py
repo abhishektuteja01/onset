@@ -13,15 +13,45 @@ import shutil
 
 import numpy as np
 import pandas as pd
+from RCAEval.agent.toolkit import to_seconds
 
 from onset.env.alerts import alert_for
 
 MODES = ("oracle", "oncall")
 LEAKY_KEYS = ("inject_time", "standard_window")
 
+# Files with a time axis, and the column the toolkit reads time from.
+# Series files are gap-filled before cropping, the way the toolkit fills them, so a gap at the
+# window edge takes its value from before the window, exactly as it did on the full file.
+SERIES_FILES = {"metrics.csv": "time", "logts.csv": "time", "tracets_lat.csv": "time", "tracets_err.csv": "time"}
+ROW_FILES = {"metrics_raw.csv": "time", "logs.csv": "timestamp", "traces.csv": "startTime"}
+
 
 def view_dir(cfg, mode):
     return cfg["paths"]["views"] / f"{mode}-{cfg['cases']['dataset']}"
+
+
+def in_window(times, start, end):
+    t = to_seconds(times)
+    return (t >= start) & (t <= end)
+
+
+def write_cropped(src, dst, start, end):
+    """Copy a case's files into dst, cut to [start, end], so no file shows where the fault sits."""
+    for f in src.iterdir():
+        if f.name == "task.json":
+            continue
+        if f.name in SERIES_FILES:
+            d = pd.read_csv(f)
+            if f.name == "metrics.csv":
+                d = d.replace([np.inf, -np.inf], np.nan)
+            d = d.ffill()
+            d[in_window(d[SERIES_FILES[f.name]], start, end)].to_csv(dst / f.name, index=False)
+        elif f.name in ROW_FILES:
+            d = pd.read_csv(f, dtype=str, keep_default_na=False)
+            d[in_window(d[ROW_FILES[f.name]], start, end)].to_csv(dst / f.name, index=False)
+        else:  # no time axis (log_templates.json)
+            os.link(f, dst / f.name)
 
 
 def build_views(cfg, cases):
@@ -43,9 +73,6 @@ def build_views(cfg, cases):
         for c in cases:
             src, dst = task_dir / "cases" / c, view / "cases" / c
             dst.mkdir()
-            for f in src.iterdir():
-                if f.name != "task.json":
-                    os.link(f, dst / f.name)
             t = json.loads((src / "task.json").read_text())
             inject = t["inject_time"]
             # one candidate list for every case, so the list carries no hint (D-004)
@@ -65,7 +92,7 @@ def build_views(cfg, cases):
             for k in LEAKY_KEYS:
                 t.pop(k, None)
             (dst / "task.json").write_text(json.dumps(t, indent=1))
-        shutil.copy(task_dir.parent / f"{task_dir.name}.answers.jsonl", out_dir / f"{mode}-{task_dir.name}.answers.jsonl")
+            write_cropped(src, dst, t["data_start"], t["data_end"])
         (view / "manifest.json").write_text(json.dumps({"dataset": task_dir.name, "mode": mode, "case_ids": cases}, indent=1))
     meta = pd.DataFrame(meta)
     meta.to_csv(out_dir / f"oncall-{task_dir.name}.alerts.csv", index=False)
