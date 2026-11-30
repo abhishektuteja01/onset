@@ -9,6 +9,7 @@ This file explains what the project is, how each part works, what we have measur
 - **Done:** step 1. The pilot is now the `onset` package, with settings in `configs/default.toml`; it reproduces every phase 0 tool result and score (pilot code: `git checkout phase0`).
 - **Next:** step 2, the real detector page (section 8).
 - **Open issues:**
+  - The fault sits 60–74% of the way through the on-call window in 19 of 20 cases (page 2–4 min after the fault), so agents may learn the delay instead of finding the start. Measured in steps 2 and 3.
   - In `re2-ob-0021` the user-facing rule fired 660 s after the fault, so the on-call window starts 159 s after the fault and the agent never sees the onset. Decide in step 2 whether a window may miss the onset.
 
 ## Contents
@@ -312,7 +313,10 @@ Leak audit, oracle and on-call views, the MCP server, and Claude and Qwen runs o
 2. **Build the real detector page** for faults users don't feel (D-005).
    - Learn: how monitoring alerts work: baselines, thresholds and false alarms.
    - Decide: what it watches, how sensitive it is, and whether false alarms before the fault are skipped or shown. *Pick: watch every service's metrics, fire when several move together, and keep skipping false alarms for now.*
-3. **Add the third arm: exact start, on-call window.** If scores drop here too, part of the on-call drop comes from seeing less data, not only from the hidden start.
+   - Also measure how much the alert delay gives away, with no model runs: (a) a fixed-guess baseline, BARO with the pivot at "alert minus the median delay"; (b) where the pilot agents' pivot moves landed, against the true start and against that fixed guess.
+3. **Add two arms on the same cases, in one batch of Claude runs.**
+   - Exact start, on-call window: if scores drop here too, part of the on-call drop comes from seeing less data, not only from the hidden start.
+   - Wide delay: the page fires 1 to 8 minutes after the fault instead of about 2 to 4. If scores hold, agents find the start from the data; if they drop, they were leaning on "the fault is a few minutes before the page". Haiku and Opus, 20 cases (about $2.70 API-equivalent at pilot prices).
    - Learn: changing one thing at a time to find what causes an effect (an ablation).
    - Decide: nothing.
 4. **Export RE2-SS and RE2-TT** and run the leak audit on each system.
