@@ -1,6 +1,5 @@
 """Leak checks on views: cropping, built-view audit, and the rule that answers stay in eval code."""
 
-import json
 import re
 from pathlib import Path
 
@@ -43,16 +42,6 @@ def test_crop_keeps_only_the_window_and_fills_edge_gaps_from_before(tmp_path):
 @needs(view_dir(CFG, "oncall"))
 def test_built_views_pass_the_leak_audit():
     assert audit_views(CFG) == []
-
-
-@needs(view_dir(CFG, "oncall"))
-def test_alert_never_fires_in_the_last_minute_of_the_file():
-    raw = CFG["paths"]["agent_tasks"] / CFG["cases"]["dataset"] / "cases"
-    for case in (view_dir(CFG, "oncall") / "cases").iterdir():
-        t = json.loads((case / "task.json").read_text())
-        file_end = pd.read_csv(raw / case.name / "metrics.csv", usecols=["time"]).time.max()
-        assert t["alert_time"] <= file_end - CFG["window"]["min_tail_s"]
-        assert t["data_start"] < t["alert_time"] < t["data_end"]
 
 
 def test_only_eval_code_opens_the_answers():

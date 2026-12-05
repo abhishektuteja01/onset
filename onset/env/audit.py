@@ -85,6 +85,7 @@ def audit_views(cfg):
     2. no task.json carries inject_time or standard_window
     3. every case shares one candidate list (D-004)
     4. every file's time range sits inside the case's [data_start, data_end]
+    5. every on-call alert sits inside its window and not in the file's last min_tail_s seconds
     Also prints where the true fault start falls inside each on-call window: it should vary
     from case to case, not sit at a fixed spot.
     """
@@ -115,6 +116,11 @@ def audit_views(cfg):
             if mode == "oncall" and (raw_dir / case.name / "task.json").exists():
                 inject = json.loads((raw_dir / case.name / "task.json").read_text())["inject_time"]
                 positions.append((inject - start) / (end - start))
+                file_end = pd.read_csv(raw_dir / case.name / "metrics.csv", usecols=["time"])["time"].max()
+                if t["alert_time"] > file_end - cfg["window"]["min_tail_s"]:
+                    problems.append(f"oncall/{case.name}: alert fires in the last {cfg['window']['min_tail_s']} s of the file")
+                if not start < t["alert_time"] < end:
+                    problems.append(f"oncall/{case.name}: alert {t['alert_time']} outside window {start}..{end}")
         if len(lists) > 1:
             problems.append(f"{mode}: cases have {len(lists)} different candidate lists")
         if positions:

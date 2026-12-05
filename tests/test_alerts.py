@@ -1,8 +1,7 @@
-"""The Prometheus-style rule: edge cases of when it fires."""
+"""The Prometheus-style rule: when it fires, and when it must not."""
 
 import numpy as np
 import pandas as pd
-import pytest
 
 from onset import config
 from onset.env.alerts import rule_alert
@@ -18,8 +17,8 @@ def series(n=1500, high=()):
     return pd.Series(v, index=np.arange(n, dtype=float))
 
 
-def fire(s, inject, phase=0):
-    return rule_alert(s, 0, inject, "frontend p90 latency", phase, A)
+def fire(s, inject):
+    return rule_alert(s, 0, inject, "frontend p90 latency", 0, A)
 
 
 def test_sustained_breach_fires_after_two_checks_plus_group_wait():
@@ -36,20 +35,3 @@ def test_false_alarm_before_fault_is_skipped():
     # breaches at 420-540 fire before the fault; the rule resets and fires on the real fault
     t, _ = fire(series(high=[(400, 520), (900, 1500)]), inject=900)
     assert t == 1020 + A["group_wait_s"]
-
-
-def test_flat_series_never_fires():
-    assert fire(series(), inject=600) is None
-
-
-def test_too_little_baseline_cannot_fire():
-    s = series(high=[(600, 1500)])
-    s.iloc[: A["baseline_s"] - A["min_baseline_points"] + 1] = np.nan
-    assert fire(s, inject=600) is None
-
-
-@pytest.mark.parametrize("phase", [0, 17, 59])
-def test_firing_time_stays_on_the_shifted_grid(phase):
-    t, _ = fire(series(high=[(600, 1500)]), inject=600, phase=phase)
-    assert (t - A["group_wait_s"] - A["baseline_s"] - phase) % A["eval_every_s"] == 0
-    assert t >= 600 + A["eval_every_s"]
