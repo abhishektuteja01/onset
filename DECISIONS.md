@@ -57,7 +57,7 @@ Each entry gives:
 - Instead of: comparing only against other LLMs.
 
 ## D-008: The small model is Qwen3-4B-Instruct-2507 with LoRA
-- 2026-11-23 · planned (confirm in step 7)
+- 2026-11-23 · planned (re-decided by the step 7 bake-off)
 - Decision: train Qwen3-4B-Instruct-2507 with LoRA adapters.
 - Why: it fits on one H200 for GRPO with vLLM rollouts, it can call tools without extra training, and its pilot scores (0.80 oracle, 0.60 on-call) leave room to improve.
 - Instead of: 7–8B models (slower RL on one GPU), or full fine-tuning.

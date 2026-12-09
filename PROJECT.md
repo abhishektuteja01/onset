@@ -40,7 +40,7 @@ Onset does four things:
 
 1. **A fair test.** It turns a public benchmark, RCAEval, into "on-call mode". The agent gets an alert from a realistic monitoring rule and a slice of telemetry around it, but not the fault start.
 2. **A strict grade.** An answer counts as correct when it names the right service. It counts as *supported* only when the agent actually looked at that service's own evidence before answering.
-3. **A small model that learns the job.** We train Qwen3-4B, a 4-billion-parameter open model, in the same environment. It first copies good investigations, then improves with reinforcement learning. The question is how close a cheap local model can get to frontier models.
+3. **A small model that learns the job.** We train a small open model (Qwen3-4B for now; step 7 picks the final one) in the same environment. It first copies good investigations, then improves with reinforcement learning. The question is how close a cheap local model can get to frontier models.
 4. **A working app.** The trained agent ships as an on-call app with tracing, and every change has to pass an eval gate in CI.
 
 ## 2. What on-call looks like
@@ -291,7 +291,7 @@ Not settled yet:
 
 ## 8. Build plan
 
-About three weeks of focused work, in 15 steps. Each step lists what it teaches and the decision it needs, with Claude's pick. Each phase ends with something that runs and can be shown. Phase 3 is the most likely to run long.
+About three weeks of focused work, in 16 steps. Each step lists what it teaches and the decision it needs, with Claude's pick. Each phase ends with something that runs and can be shown. Phase 3 is the most likely to run long.
 
 Every step runs the same way:
 1. Claude explains the step and its choices, and gives a pick.
@@ -333,10 +333,14 @@ Leak audit, oracle and on-call views, the MCP server, and Claude and Qwen runs o
 
 ### Phase 2: measure everyone (about 3 days)
 
-7. **Run every agent on the test split.** That means BARO, the no-telemetry prior, the RCAEval reference agent, Haiku, Sonnet, Opus and base Qwen: three arms, three runs each, recording cost, time and tokens.
+7. **Pick the small model with a bake-off.** Run 4 untrained candidates on about 20 training cases (never the test split), oracle and on-call, with the same tools and scoring: Qwen3-4B-Instruct-2507 (the pilot model), Qwen3.5-4B, Qwen3.5-9B and Gemma 4 E4B. GPU time only, no Claude usage.
+   - Learn: choosing a model on your own task, not on public leaderboards, and why picking on test cases inflates the final score.
+   - Decide: which model to train (D-008), weighing score against GPU cost per case and room for GRPO on one H200; and whether a larger MoE model (Qwen3.5-35B-A3B or Gemma 4 26B-A4B) joins step 8 as an untrained baseline. *Pick: the best dense model that leaves room for GRPO; add the MoE as a baseline only.*
+   - Check first: Qwen3.5 needs vLLM 0.17 or later, and Explorer's CUDA 12.8 driver has only run 0.13 so far (section 11).
+8. **Run every agent on the test split.** That means BARO, the no-telemetry prior, the RCAEval reference agent, Haiku, Sonnet, Opus, the picked base model, and the MoE baseline if step 7 adds it: three arms, three runs each, recording cost, time and tokens.
    - Learn: evals, confidence intervals, and trade-offs between cost and speed.
    - Decide: which models, and how many runs. More runs give surer numbers but use more of the Claude subscription. *Pick: all of the above, three runs.*
-8. **Read 30 failed runs** and sort them by cause. Then fix the prompt and tools, and re-run on the same cases.
+9. **Read 30 failed runs** and sort them by cause. Then fix the prompt and tools, and re-run on the same cases.
    - Learn: error analysis, the skill the job uses most.
    - Decide: which fixes to make. *Rule: a fix must help every agent, so the comparison stays fair.*
 
@@ -344,16 +348,16 @@ Leak audit, oracle and on-call views, the MCP server, and Claude and Qwen runs o
 
 ### Phase 3: train the small model (about 7 days)
 
-9. **Collect teacher runs.** Run Opus and Haiku on training cases, with several alert offsets each, and keep the runs that are correct and supported.
+10. **Collect teacher runs.** Run Opus and Haiku on training cases, with several alert offsets each, and keep the runs that are correct and supported.
    - Learn: what makes training data good.
    - Decide: how many runs, and what counts as good. *Pick: correct and supported only, a few hundred runs.*
-10. **Fine-tune Qwen3-4B with LoRA on those runs (SFT)** on the cluster, then evaluate it.
+11. **Fine-tune the picked model with LoRA on those runs (SFT)** on the cluster, then evaluate it.
     - Learn: fine-tuning, LoRA, and GPU jobs on Slurm.
     - Decide: when it is good enough to move on. *Pick: when it clearly beats the base model on a validation set drawn from training cases (never the test split).*
-11. **Run GRPO** with TRL and vLLM. Save checkpoints that let a run resume across 8-hour jobs, and read sample runs at every eval.
+12. **Run GRPO** with TRL and vLLM. Save checkpoints that let a run resume across 8-hour jobs, and read sample runs at every eval.
     - Learn: reinforcement learning, reward design, and reward hacking.
     - Decide: the reward recipe (credit for service, fault type and evidence; the tool-call budget) and the group size. *Pick: start from the draft in section 4.6, with groups of 8.*
-12. **Final exam:** base vs SFT vs SFT + GRPO vs Claude, on the test split.
+13. **Final exam:** base vs SFT vs SFT + GRPO vs Claude, on the test split.
     - Learn: how to report a result honestly, including a small one.
     - Decide: which model the app uses. *Pick: the best score per dollar.*
 
@@ -361,13 +365,13 @@ Leak audit, oracle and on-call views, the MCP server, and Claude and Qwen runs o
 
 ### Phase 4: the app and shipping (about 5 days)
 
-13. **Build the on-call app** with LangGraph: a page goes in, the agent investigates, and an incident note comes out.
+14. **Build the on-call app** with LangGraph: a page goes in, the agent investigates, and an incident note comes out.
     - Learn: agent frameworks, and how to turn a model into a product.
     - Decide: what the note shows, and which model runs it. *Pick: root cause, evidence, confidence and next step; the trained Qwen by default, with Claude as a setting.*
-14. **Add tracing and the CI eval gate,** and make the MCP server installable in Claude Code and Claude Desktop.
+15. **Add tracing and the CI eval gate,** and make the MCP server installable in Claude Code and Claude Desktop.
     - Learn: observability, and how to test AI systems automatically.
     - Decide: what blocks a pull request. *Pick: any leak, or a drop in the replay score.*
-15. **Write it up.** README results with charts, a short write-up, an upstream pull request adding on-call mode to RCAEval, and the LinkedIn post.
+16. **Write it up.** README results with charts, a short write-up, an upstream pull request adding on-call mode to RCAEval, and the LinkedIn post.
     - Learn: how to present results so others trust them.
     - Decide: the headline claim. *Pick: the strongest claim the numbers support, with n and cost beside it.*
 
@@ -446,7 +450,7 @@ Runs resume: a case that already has a `prediction.json` is skipped.
 
 - **Mac:** data prep, Claude runs, scoring. Claude runs use the subscription, and full eval runs use up its limits, so run them on purpose.
 - **Explorer (Northeastern HPC):** vLLM serving and training.
-  - Partitions: `gpu` (jobs up to 8 hours, 1 GPU), `gpu-short` (2 hours), `gpu-interactive`. GPUs include H200 and A100.
+  - Partitions: `gpu` (up to 8 hours, up to 4 GPUs per user), `gpu-short` (2 hours, up to 2 GPUs), `gpu-interactive`. The H200 (141 GB) is the best GPU on Explorer; A100s and older cards also exist.
   - The driver is 570.86.15 (CUDA 12.8), so newer vLLM wheels fail. `vllm==0.13.0` with `--torch-backend=cu128` works (torch 2.9.0+cu128).
   - Install vLLM on the node's local `/tmp` inside the job. The shared scratch disk is too slow.
   - The cluster's `http_proxy` catches `localhost`. Use `curl --noproxy "*"` for local checks.
