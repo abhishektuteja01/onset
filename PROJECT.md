@@ -501,15 +501,15 @@ uv run onset score                  # prints tables, rebuilds runs/onset.duckdb
 uv run pytest
 ```
 
-Qwen3-4B on the cluster:
+Local models on the cluster (details in the local, git-ignored `HPC.md`):
 
 ```bash
-scp cluster/serve_qwen.sbatch explorer:~ && ssh explorer sbatch serve_qwen.sbatch
-ssh -f -N -L 8000:<node>:8000 explorer        # <node> is printed at the top of the job's log
-uv run onset qwen-check                       # PASS before running
-uv run onset run-qwen
-ssh explorer scancel <jobid>                  # when done
+cluster/sync.sh push                                             # code to /scratch via the xfer node
+ssh explorer 'sbatch -p gpu-short /scratch/$USER/onset/cluster/run_local.sbatch qwen35-9b --modes oncall --runs 3'
+cluster/sync.sh pull dev && uv run onset score                   # runs back, then grade
 ```
+
+The job installs vLLM on the node, serves the model on its own port, runs `local-check`, then `run-local`, and copies runs back even when it is cancelled.
 
 Runs resume: a case that already has a `prediction.json` is skipped.
 
@@ -518,11 +518,11 @@ Runs resume: a case that already has a `prediction.json` is skipped.
 - **Mac:** data prep, Claude runs, scoring. Claude runs use the subscription, and full eval runs use up its limits, so run them on purpose.
 - **Explorer (Northeastern HPC):** vLLM serving and training.
   - Partitions: `gpu` (up to 8 hours, up to 4 GPUs per user), `gpu-short` (2 hours, up to 2 GPUs), `gpu-interactive`. The H200 (141 GB) is the best GPU on Explorer; A100s and older cards also exist.
-  - The driver is 570.86.15 (CUDA 12.8), so newer vLLM wheels fail. `vllm==0.13.0` with `--torch-backend=cu128` works (torch 2.9.0+cu128).
+  - The driver is 570.86.15 (CUDA 12.8). The vLLM 0.32.0+cu129 wheel runs every local model (set in `[local]`).
   - Install vLLM on the node's local `/tmp` inside the job. The shared scratch disk is too slow.
   - The cluster's `http_proxy` catches `localhost`. Use `curl --noproxy "*"` for local checks.
   - Cancel jobs by job id: `scancel <jobid>`.
-- **Training budget:** a 4B model with LoRA fits one H200. Runs longer than 8 hours need checkpoints that resume.
+- **Training budget:** a 9B model with LoRA fits one H200; GRPO rollouts are about 6× slower than a 4B model's. Runs longer than 8 hours need checkpoints that resume.
 
 ## 12. Risks
 
@@ -530,10 +530,10 @@ Runs resume: a case that already has a `prediction.json` is skipped.
 |---|---|
 | The model learns the "only 5 services" pattern instead of the skill | Report the no-telemetry prior; test on a held-out system where the pattern does not carry over |
 | Small samples make claims noisy | Use all 270 RE2 cases, three runs, and confidence intervals |
-| RL adds little at 4B; published gains are about 1–8 points | SFT warm start first; report the gain as it is; the environment and evals carry the project either way |
+| RL adds little at 9B; published gains are about 1–8 points | SFT warm start first; report the gain as it is; the environment and evals carry the project either way |
 | Reward hacking: plausible guesses without evidence | The evidence check is part of the reward; read sample runs at every eval |
 | Generated alerts look unrealistic | The rule follows Prometheus defaults; report results by alert type |
-| Cluster limits: 8-hour cap, queues, the CUDA 12.8 pin | Checkpoint and resume; keep jobs short; stay on vLLM 0.13 |
+| Cluster limits: 8-hour cap, queues, the CUDA 12.8 pin | Checkpoint and resume; keep jobs short; stay on the pinned vLLM wheel |
 | Claude subscription limits | Measure usage before big runs; run full evals sparingly |
 | Disk space | RE2-OB alone is 8.1 GB; check free space before exporting SS and TT |
 
