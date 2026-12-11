@@ -16,6 +16,8 @@ def save_config(cfg, out_dir):
 def cmd_audit(cfg, a):
     from onset.env.audit import audit_raw, audit_views
 
+    if a.dataset:  # audit another exported system without editing the config
+        cfg["cases"]["dataset"] = a.dataset
     if a.target in ("raw", "all"):
         audit_raw(cfg)
     if a.target in ("views", "all") and audit_views(cfg):
@@ -122,6 +124,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     au = sub.add_parser("audit", help="leak audit: the blind export (raw), the built views, or both")
     au.add_argument("--target", choices=["raw", "views", "all"], default="all")
+    au.add_argument("--dataset", help="exported dataset to audit, e.g. re2-ss (default: [cases] dataset)")
     sub.add_parser("views", help="build the oracle and on-call views")
     r = sub.add_parser("run", help="run Claude models and BARO over the views")
     r.add_argument("--models", nargs="+")

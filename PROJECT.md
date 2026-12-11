@@ -6,12 +6,14 @@ This file explains what the project is, how each part works, what we have measur
 
 ## Status and next step
 
-- **Done:** step 3 (section 7.1). Told the start but given only the on-call window, both models score as in oracle, so less data costs nothing. With a random 1–8 min page delay, Opus holds (0.94) and its pivot lands 36 s from the true start; Haiku drops 0.78 → 0.61 because it rarely moves the pivot.
-- **Next:** step 4. Export RE2-SS and run its leak audit; check RE2-TT's size before exporting it (disk is tight).
+- **Done:** step 4 (section 7.2). RE2-SS and RE2-TT exported and audited: the same midpoint leak in every case, candidate lists that hint at the answer, no real fault-tool log lines. RE2-TT keeps raw logs and traces only in its zip (disk). Step 3 results are in section 7.1.
+- **Next:** step 5, freeze the train/test split.
 - **Open issues:**
   - Sonnet stops early: 4–7 calls, never checks suspects in 12 of 20 oracle cases, and ranks the `redis_diskio` decoy first in 11. Fix in step 9 with a change that helps every model.
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - Early false alarms are skipped, not shown (D-005). Rebuild counted 2 early detector firings, both in one case. Real on-call shows them; try that later.
+  - Views for RE2-SS and RE2-TT need their own alert columns (`front-end_*`, `ts-ui-dashboard_*`; the config names `frontend_*`).
+  - RE2-TT's raw `logs.csv` and `traces.csv` (20 GB unpacked) live only in `data/RE2/RE2-TT.zip`; `search_logs` and `trace_summary` return nothing on it until the needed windows are unpacked.
   - Sonnet and Qwen on-call runs are stale (moved to `runs_stale/step2/`); re-run them in step 8.
 
 ## Contents
@@ -305,6 +307,22 @@ Same 18 RE2-OB cases in every column (`re2-ob-0021` dropped: its start falls out
 - **Opus finds the start from the data.** In wide delay its last pivot landed a median 36 s from the true start and 138 s from the fixed guess "alert − median delay" (13 of 19 cases moved the pivot).
 - **Haiku does not look for the start.** It moved the pivot in 2 of 19 cases, so it compares around the alert; a later page hurts it, most in the cases users felt (0.90 → 0.60).
 - One case is 5.6 points; one run each. Treat the Haiku drop as likely, not settled.
+
+### 7.2 Step 4: leak audit on all three systems
+
+| | RE2-OB | RE2-SS | RE2-TT |
+|---|---|---|---|
+| Cases | 90 | 90 | 90 |
+| Faulted services | 5 | 5 (a different 5) | 5 (a different 5) |
+| Candidate services per case | 12 | 11 | 68 |
+| Traces | yes | none | yes |
+| Fault at the file's exact middle (metrics) | 88 of 90 | 90 of 90 | 90 of 90 |
+| Cases where the root service misses an indicator in its own list | 41 | 60 | 53 |
+| Log lines naming a fault tool | 0 | 0 | 0 |
+
+- The audit's word match was loose: "fault" matched inside `DefaultResponseErrorHandler`. With whole-word matching, the leftovers are Spring start-up lines and one JWT token, none of them a leak.
+- RE2-TT's log and trace checks ran from the zip with a one-off script; its logs and traces also put the fault at the middle (median 0.50).
+- Each system faults a different 5 services, so the "only 5 services" guess does not carry from one system to another.
 
 ## 8. Build plan
 

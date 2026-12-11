@@ -14,7 +14,7 @@ import pandas as pd
 
 from onset.eval.answers import load_answers
 
-INJECT_WORDS = re.compile(r"chaos|stress-ng|stressng|\bstress\b|tc qdisc|netem|pumba|toxiproxy|inject|fault", re.I)
+INJECT_WORDS = re.compile(r"chaos|stress-ng|stressng|\bstress\b|tc qdisc|netem|pumba|toxiproxy|\binject|\bfault", re.I)  # \b: "DefaultErrorHandler" is not a fault word
 
 
 def span(path, col, scale):
