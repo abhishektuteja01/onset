@@ -426,22 +426,25 @@ Leak audit, oracle and on-call views, the MCP server, and Claude and Qwen runs o
 CLAUDE.md            rules for Claude Code sessions in this repo
 PROJECT.md           this guide
 DECISIONS.md         the design choices that matter, and why
+HPC.md               how to use the Explorer cluster: rules, setup, procedures
 README.md            the short public version
 pyproject.toml       dependencies (uv); RCAEval comes from third_party/
 configs/default.toml every setting: cases, seed, split, alert rule, window, models, paths
 configs/split.toml   the frozen train/dev/test case ids (D-012); case ids only
 onset/
-  cli.py             the one command: uv run onset <audit|views|split|run|run-qwen|qwen-check|score|shortcut>
+  cli.py             the one command: uv run onset <audit|views|split|run|run-local|local-check|serve-env|score|shortcut>
   config.py          loads the settings file
   env/               the exam: alerts.py (alert rule, detector), views.py (oracle + on-call views),
                      audit.py (leak audit of the export, built views and the split)
   tools/             what the agent calls: toolkit.py (window, pivot), mcp_server.py (logs every call)
-  agents/            prompts.py, claude.py (claude -p), qwen.py (vLLM + qwen-check), baro.py
+  agents/            prompts.py, claude.py (claude -p), local.py (vLLM models + local-check), baro.py
   eval/              the only code that reads answers: answers.py, cases.py (picks cases), split.py (builds the split),
                      evidence.py (evidence check), score.py (grades, rebuilds the DuckDB store)
 tests/               edge cases, leak checks, and equivalence with the phase 0 pilot
 cluster/
-  serve_qwen.sbatch  serves Qwen3-4B with vLLM on one Explorer H200
+  run_local.sbatch   serves a [[local.models]] model with vLLM and runs `onset run-local` next to it
+  serve_qwen.sbatch  serves one model for a quick check (settings from the environment)
+  sync.sh            pushes code to Explorer and pulls runs back, through the xfer node
 ```
 
 Not in git (rebuilt from the steps in section 10):

@@ -70,5 +70,5 @@ uv run pytest                       # tests; data-dependent ones skip without vi
 - `CaseToolkit.__init__` reads `task["inject_time"]`, which the views drop. `OnCallToolkit` sets itself up and must not call `super().__init__`.
 - `rcaeval-agent export --data-root X` turns the download off. Leave it out on a first export.
 - Claude runs use the subscription. Full eval runs use up its limits, so run them on purpose, not as quick checks.
-- Explorer: `ssh explorer`. The cluster `http_proxy` catches `localhost`, so use `curl --noproxy "*"`. Reach vLLM with `ssh -f -N -L 8000:<node>:8000 explorer`. Cancel by job id (`scancel <jobid>`). `gpu` caps jobs at 8 h and `gpu-short` at 2 h.
+- Explorer (cluster): read `HPC.md` before any GPU work. Transfers go through the xfer node, big files through Open OnDemand; no heavy work on the login node; `/scratch` is purged monthly, so pull runs right away; IdleBot cancels a GPU job idle for 1 h.
 - The phase 0 pilot scripts are gone; `git checkout phase0` restores them. `tests/test_equivalence.py` proves the package reproduces their tool results and scores.

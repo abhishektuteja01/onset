@@ -4,7 +4,7 @@
 #   sbatch cluster/run_local.sbatch <model> [run-local args...]
 #   sbatch cluster/run_local.sbatch qwen35-4b --modes oncall --limit 3        # smoke test
 # The repo copy lives in $ONSET (default /scratch/$USER/onset), synced by cluster/sync.sh. It holds
-# views and code only: the answers never leave the laptop (rule 1). Runs land in $ONSET/runs/.
+# views and code only: the answers never leave the laptop (rule 1). Runs are copied to $ONSET/runs/ at the end.
 #SBATCH --job-name=onset-local
 #SBATCH --partition=gpu-short
 #SBATCH --gres=gpu:h200:1
@@ -17,18 +17,25 @@ set -uo pipefail
 NAME=$1; shift
 ONSET=${ONSET:-/scratch/$USER/onset}
 UV=~/.local/bin/uv
-cd "$ONSET" || exit 1
+# /scratch is slow (a python import there takes minutes): work from a node-local copy, copy runs back at the end
+WORK=/tmp/$USER-onset-$SLURM_JOB_ID
+export UV_CACHE_DIR=/tmp/$USER-uvcache HF_HOME=/tmp/$USER-hf UV_PROJECT_ENVIRONMENT=$WORK/.venv
+mkdir -p $WORK "$ONSET/runs" && rsync -a --exclude .venv "$ONSET/" $WORK/ && cd $WORK || exit 1
+save_runs() { rsync -a $WORK/runs/ "$ONSET/runs/" 2>/dev/null; }
+trap save_runs EXIT TERM  # also on the time limit: finished runs survive, a rerun skips them
+$UV sync -q --frozen || { echo "SYNC_FAILED"; exit 1; }
 eval "$($UV run -q onset serve-env --model "$NAME")" || { echo "BAD_MODEL $NAME"; exit 1; }
 echo "NODE $(hostname) MODEL=$MODEL PARSER=$PARSER REASONING_PARSER=$REASONING_PARSER ARGS=$*"
 nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader
-export UV_CACHE_DIR=/tmp/$USER-uvcache HF_HOME=/tmp/$USER-hf
-ENV=/tmp/$USER-vllm-$SLURM_JOB_ID LOG=/tmp/$USER-vllm-$SLURM_JOB_ID.log
+ENV=/tmp/$USER-vllm-$SLURM_JOB_ID LOG=$HOME/onset_jobs/vllm-$SLURM_JOB_ID.log  # kept after the job ends
+mkdir -p $HOME/onset_jobs
 $UV venv -q --python 3.12 $ENV
 $UV pip install -q --python $ENV/bin/python "$VLLM_SPEC" --torch-backend=$TORCH_BACKEND || { echo "INSTALL_FAILED"; exit 1; }
+export PATH=$ENV/bin:$PATH  # vLLM compiles kernels at start and calls ninja from the venv
 REASON=(); [ -n "$REASONING_PARSER" ] && REASON=(--reasoning-parser "$REASONING_PARSER")
 $ENV/bin/vllm serve "$MODEL" --port 8000 --host 127.0.0.1 --max-model-len "$MAX_LEN" \
   --enable-auto-tool-choice --tool-call-parser "$PARSER" "${REASON[@]}" \
-  --gpu-memory-utilization 0.85 > $LOG 2>&1 &
+  --gpu-memory-utilization 0.85 $SERVE_ARGS > $LOG 2>&1 &
 SERVER=$!
 for i in $(seq 1 120); do
   curl -sf --noproxy "*" localhost:8000/v1/models >/dev/null && { date +"READY %T"; break; }
@@ -37,6 +44,7 @@ for i in $(seq 1 120); do
 done
 curl -sf --noproxy "*" localhost:8000/v1/models >/dev/null || { echo "NOT_READY"; tail -40 $LOG; exit 1; }
 export no_proxy="*" NO_PROXY="*"  # the cluster proxy catches localhost
+export LITELLM_LOCAL_MODEL_COST_MAP=True  # no price-list fetch from GitHub
 $UV run onset local-check --model "$NAME" || { tail -40 $LOG; kill $SERVER; exit 1; }
 $UV run onset run-local --model "$NAME" "$@"
 STATUS=$?

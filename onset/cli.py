@@ -127,7 +127,8 @@ def cmd_serve_env(cfg, a):
     local = cfg["local"]
     m, _ = model_cfg(local, a.model)
     print(f"VLLM_SPEC={local['vllm']} TORCH_BACKEND={local['torch_backend']} MODEL={m['hf']} "
-          f"PARSER={m['tool_parser']} REASONING_PARSER={m.get('reasoning_parser', '')} MAX_LEN={local['max_model_len']}")
+          f"PARSER={m['tool_parser']} REASONING_PARSER={m.get('reasoning_parser', '')} MAX_LEN={local['max_model_len']} "
+          f"SERVE_ARGS='{m.get('serve_args', '')}'")
 
 
 def cmd_local_check(cfg, a):
