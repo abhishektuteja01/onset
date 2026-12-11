@@ -89,7 +89,7 @@ def cmd_qwen_check(cfg, a):
 
 
 def cmd_score(cfg, a):
-    from onset.eval.score import score_runs, summarize
+    from onset.eval.score import score_runs, summarize, summarize_ablation
 
     df = score_runs(cfg)
     df.to_csv(cfg["paths"]["runs"] / "scores.csv", index=False)
@@ -97,6 +97,10 @@ def cmd_score(cfg, a):
     print(g.round(3).to_string())
     print("\nservice AC@1 by fault (oracle -> oncall):")
     print(by_fault.round(2).to_string())
+    ab = summarize_ablation(df)
+    if len(ab):
+        print("\nstep 3 ablation, service AC@1 on the shared cases (n per model and page type):")
+        print(ab.round(2).to_string())
 
 
 def cmd_shortcut(cfg, a):

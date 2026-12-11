@@ -1,5 +1,7 @@
 """The prompt every agent gets: one system prompt, and a case prompt that differs only in time information."""
 
+from onset.env.views import KNOWN_START
+
 SYSTEM = """You are an SRE investigating a failure in a microservice system. Your job is to find \
 the root cause: the service where the fault is, and what kind of fault it is.
 
@@ -23,7 +25,7 @@ Take the tool calls you need to be confident; your investigation ends when submi
 
 def case_prompt(task):
     w = f"Telemetry covers {task['data_start']} to {task['data_end']} (Unix seconds)."
-    if task["mode"] == "oracle":
+    if task["mode"] in KNOWN_START:
         when = (f"A fault started in the {task['system']} system at {task['pivot_time']} (Unix seconds); "
                 "this time is known exactly and is the default pivot.")
     else:

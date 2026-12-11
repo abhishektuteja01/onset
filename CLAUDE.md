@@ -4,8 +4,8 @@ Onset is an on-call root-cause agent for microservices, tested without being tol
 
 ## How to work here
 
-- Before building any feature, give a design brief: what it does, how it fits the pipeline, 2–3 options with pros and cons, the pick and why, and each proposed test with the bug it guards against. Build only after the user approves the design and each test by name. Lasting choices go to `DECISIONS.md`.
-- Keep the code and tests minimal. A test earns its place only if it guards a leak, how results are scored, or a rule that is easy to break silently; checks on built data belong in the leak audit, not in tests.
+- Before building any feature, give a simple design brief: what it does, how it fits the pipeline, 2–3 options with pros and cons, the pick and why, and each proposed test with the bug it guards against. Build only after the user approves the design and each test by name. Lasting choices go to `DECISIONS.md`.
+- Keep the code and tests minimal and targetted, double checking what that code or test touches before changing or building anything around it. A test earns its place only if it guards a leak, how results are scored, or a rule that is easy to break silently; checks on built data belong in the leak audit, not in tests.
 - Pick the best option and ask for a yes; don't hand back a menu.
 - The user is learning AI engineering through this project. When you make a design choice, name it and its main trade-off in one line.
 - Settings (models, paths, seeds, splits, alert rule, reward weights) live in config files or CLI flags, never inside logic.

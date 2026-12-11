@@ -7,6 +7,8 @@ import os
 from RCAEval.agent.toolkit import TOOLS as RCA_TOOLS
 from RCAEval.agent.toolkit import CaseToolkit
 
+from onset.env.views import KNOWN_START
+
 PIVOT_TOOLS = ("get_metric", "rank_anomalies", "search_logs", "trace_summary")
 
 
@@ -81,7 +83,7 @@ class OnCallToolkit(CaseToolkit):
             out.pop(k, None)
         out["telemetry_window"] = self.window
         out["pivot_time"] = self.default_pivot
-        if self.task["mode"] == "oracle":
+        if self.task["mode"] in KNOWN_START:
             out["fault_start_time"] = self.default_pivot
         else:
             out["alert"] = {"fired_at": self.task["alert_time"], "text": self.task["alert_text"]}

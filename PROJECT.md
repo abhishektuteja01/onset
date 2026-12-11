@@ -6,12 +6,13 @@ This file explains what the project is, how each part works, what we have measur
 
 ## Status and next step
 
-- **Done:** step 2. The real detector pages 8 of the 9 quiet cases (2–7 min after the fault); `re2-ob-0011` gets no page and leaves the on-call view (19 cases). `onset shortcut` measures the alert-delay shortcut.
-- **Next:** step 3, two arms in one batch of Claude runs (section 8). The on-call views changed, so every on-call run in `runs/` is stale (rule 5).
+- **Done:** step 3 (section 7.1). Told the start but given only the on-call window, both models score as in oracle, so less data costs nothing. With a random 1–8 min page delay, Opus holds (0.94) and its pivot lands 36 s from the true start; Haiku drops 0.78 → 0.61 because it rarely moves the pivot.
+- **Next:** step 4. Export RE2-SS and run its leak audit; check RE2-TT's size before exporting it (disk is tight).
 - **Open issues:**
-  - The fault still sits about 63% of the way through most on-call windows. Pilot pivot moves (n=20 cases, 1 run each): Opus's last pivot was a median 35 s from the true start and 38 s from the fixed guess "alert − median delay", so these runs can't tell finding the start from using the delay; Sonnet never moved the pivot and Qwen only set it to the alert. Step 3's wide-delay arm settles it.
-  - BARO's score swings with small window changes (on-call service AC@1 on the user-felt cases went 6/11 → 3/11 after the rebuild), so a single BARO number on 20 cases says little.
+  - Sonnet stops early: 4–7 calls, never checks suspects in 12 of 20 oracle cases, and ranks the `redis_diskio` decoy first in 11. Fix in step 9 with a change that helps every model.
+  - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - Early false alarms are skipped, not shown (D-005). Rebuild counted 2 early detector firings, both in one case. Real on-call shows them; try that later.
+  - Sonnet and Qwen on-call runs are stale (moved to `runs_stale/step2/`); re-run them in step 8.
 
 ## Contents
 
@@ -290,6 +291,21 @@ Not settled yet:
 - BARO scores higher in on-call mode (0.35) than in oracle mode (0.15). We do not know why yet.
 - The detector page's timing was random in the pilot.
 
+### 7.1 Step 3: what causes the on-call drop
+
+Same 18 RE2-OB cases in every column (`re2-ob-0021` dropped: its start falls outside its on-call window), one run each, service AC@1. 112 Claude runs, about $7.80 API-equivalent (Opus $7.50, Haiku $0.30).
+
+| Model | Oracle | Exact start, on-call window | On-call | Wide delay (1–8 min) |
+|---|---|---|---|---|
+| Opus 5.5 | 1.00 | 1.00 | 0.94 | 0.94 |
+| Haiku 5.5 | 1.00 | 1.00 | 0.78 | 0.61 |
+| BARO | 0.17 | 0.28 | 0.33 | 0.33 |
+
+- **Less data costs nothing.** Exact matches oracle, so the on-call drop comes from the hidden start.
+- **Opus finds the start from the data.** In wide delay its last pivot landed a median 36 s from the true start and 138 s from the fixed guess "alert − median delay" (13 of 19 cases moved the pivot).
+- **Haiku does not look for the start.** It moved the pivot in 2 of 19 cases, so it compares around the alert; a later page hurts it, most in the cases users felt (0.90 → 0.60).
+- One case is 5.6 points; one run each. Treat the Haiku drop as likely, not settled.
+
 ## 8. Build plan
 
 About three weeks of focused work, in 16 steps. Each step lists what it teaches and the decision it needs, with Claude's pick. Each phase ends with something that runs and can be shown. Phase 3 is the most likely to run long.
@@ -317,7 +333,8 @@ Leak audit, oracle and on-call views, the MCP server, and Claude and Qwen runs o
    - Also measure how much the alert delay gives away, with no model runs: (a) a fixed-guess baseline, BARO with the pivot at "alert minus the median delay"; (b) where the pilot agents' pivot moves landed, against the true start and against that fixed guess.
 3. **Add two arms on the same cases, in one batch of Claude runs.**
    - Exact start, on-call window: if scores drop here too, part of the on-call drop comes from seeing less data, not only from the hidden start.
-   - Wide delay: the page fires 1 to 8 minutes after the fault instead of about 2 to 4. If scores hold, agents find the start from the data; if they drop, they were leaning on "the fault is a few minutes before the page". Haiku and Opus, 20 cases (about $2.70 API-equivalent at pilot prices).
+   - Wide delay: the page fires 1 to 8 minutes after the fault instead of about 2 to 4. If scores hold, agents find the start from the data; if they drop, they were leaning on "the fault is a few minutes before the page". The page is placed at the true start plus a random 1–8 min, and the window starts 10–12 min before it, so at least 2 min of normal data comes before the fault.
+   - Both arms draw from their own random stream, so the on-call view does not move. Compare on the cases all arms share (18: `re2-ob-0021`'s start falls outside its on-call window). Haiku and Opus re-run on-call too: 114 runs, about $7.70 API-equivalent at pilot prices.
    - Learn: changing one thing at a time to find what causes an effect (an ablation).
    - Decide: nothing.
 4. **Export RE2-SS and RE2-TT** and run the leak audit on each system.

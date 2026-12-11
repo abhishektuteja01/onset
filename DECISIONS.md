@@ -73,3 +73,9 @@ Each entry gives:
 - Decision: the on-call app is a LangGraph graph over the same MCP tools. Training and evals use a plain loop with no framework.
 - Why: LangGraph is a common agent framework in production, and keeping it out of training keeps the environment simple.
 - Instead of: LangGraph everywhere, or no framework at all.
+
+## D-011: Two ablation arms split the on-call drop into its causes
+- 2026-12-10 · accepted
+- Decision: `exact` gives the true start but only the on-call window. `widedelay` places the page at the true start plus a random 1–8 min, with the window starting 10–12 min before the page. Both run on the on-call cases, draw from their own random stream, and are compared with oracle and on-call on the cases all four share.
+- Why: the on-call drop mixes hiding the start, seeing less data, and a guessable page delay (15 of 19 real pages land 122–193 s after the fault). Each arm removes one cause.
+- Instead of: adding a random wait on top of the real page (only lengthens delays, so the "about 2.5 min" guess still mostly works), or tuning the detector to spread its delays (can't set the range).

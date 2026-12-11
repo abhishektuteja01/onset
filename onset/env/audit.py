@@ -85,12 +85,12 @@ def audit_views(cfg):
     2. no task.json carries inject_time or standard_window
     3. every case shares one candidate list (D-004)
     4. every file's time range sits inside the case's [data_start, data_end]
-    5. every on-call alert sits inside its window and not in the file's last min_tail_s seconds
+    5. every alert (oncall, widedelay) sits inside its window and not in the file's last min_tail_s seconds
     6. no on-call page names a service other than frontend, the user-facing entry point (D-005)
-    Also prints where the true fault start falls inside each on-call window: it should vary
+    Also prints where the true fault start falls inside each paged window: it should vary
     from case to case, not sit at a fixed spot.
     """
-    from onset.env.views import MODES, ROW_FILES, SERIES_FILES, LEAKY_KEYS, view_dir
+    from onset.env.views import ALERT_MODES, MODES, ROW_FILES, SERIES_FILES, LEAKY_KEYS, view_dir
     from RCAEval.agent.toolkit import to_seconds
 
     root = cfg["paths"]["views"]
@@ -114,18 +114,18 @@ def audit_views(cfg):
                 if len(ts) and (ts.min() < start or ts.max() > end):
                     problems.append(f"{mode}/{case.name}/{name}: data {ts.min():.0f}..{ts.max():.0f} "
                                     f"outside window {start}..{end}")
-            if mode == "oncall" and (raw_dir / case.name / "task.json").exists():
+            if mode in ALERT_MODES and (raw_dir / case.name / "task.json").exists():
                 inject = json.loads((raw_dir / case.name / "task.json").read_text())["inject_time"]
                 positions.append((inject - start) / (end - start))
                 file_end = pd.read_csv(raw_dir / case.name / "metrics.csv", usecols=["time"])["time"].max()
                 if t["alert_time"] > file_end - cfg["window"]["min_tail_s"]:
-                    problems.append(f"oncall/{case.name}: alert fires in the last {cfg['window']['min_tail_s']} s of the file")
+                    problems.append(f"{mode}/{case.name}: alert fires in the last {cfg['window']['min_tail_s']} s of the file")
                 named = [s for s in t["candidate_services"] if s != "frontend"
                          and re.search(rf"(?<![\w-]){re.escape(s)}(?![\w-])", t["alert_text"])]
                 if named:
-                    problems.append(f"oncall/{case.name}: page names {named}")
+                    problems.append(f"{mode}/{case.name}: page names {named}")
                 if not start < t["alert_time"] < end:
-                    problems.append(f"oncall/{case.name}: alert {t['alert_time']} outside window {start}..{end}")
+                    problems.append(f"{mode}/{case.name}: alert {t['alert_time']} outside window {start}..{end}")
         if len(lists) > 1:
             problems.append(f"{mode}: cases have {len(lists)} different candidate lists")
         if positions:

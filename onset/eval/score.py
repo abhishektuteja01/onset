@@ -31,9 +31,22 @@ def load_preds(run_dir, model):
     return [json.loads(p.read_text()) for p in sorted(run_dir.glob("*/prediction.json"))]
 
 
+ABLATION = ("oracle", "exact", "oncall", "widedelay")  # step 3: one thing changes between neighbours
+
+
+def ablation_cases(cfg):
+    """Cases present in every paged arm's view, so the arms are compared on the same cases."""
+    sets = [set(json.loads((view_dir(cfg, m) / "manifest.json").read_text())["case_ids"])
+            for m in ABLATION[1:] if (view_dir(cfg, m) / "manifest.json").exists()]
+    return set.intersection(*sets) if len(sets) == len(ABLATION) - 1 else set()
+
+
 def score_runs(cfg):
     """One row per (mode, model, case). Run folders are named <mode>-<model>; anything else is skipped."""
     answers = load_answers(cfg)
+    alerts = cfg["paths"]["views"] / f"oncall-{cfg['cases']['dataset']}.alerts.csv"
+    page = pd.read_csv(alerts).set_index("case_id")["alert_source"].to_dict() if alerts.exists() else {}
+    common = ablation_cases(cfg)
     rows, gone = [], 0
     for d in sorted(cfg["paths"]["runs"].iterdir()):
         if not d.is_dir():
@@ -48,6 +61,7 @@ def score_runs(cfg):
             task = json.loads(task_file.read_text())
             usage = p.get("usage") or {}
             rows.append({"mode": mode, "model": model, "case": p["case_id"], "fault": ans["fault"],
+                         "page": page.get(p["case_id"]), "in_ablation": p["case_id"] in common,
                          **score_one(p, ans, task["candidate_services"]),
                          "calls": p.get("tool_calls", 0), "pivot_moves": p.get("pivot_moves", 0),
                          "cost": usage.get("cost_usd") or 0, "wall_s": usage.get("wall_time_s") or 0})
@@ -63,3 +77,15 @@ def summarize(df):
                                            cost=("cost", "mean"), wall_s=("wall_s", "mean"))
     by_fault = df.pivot_table(index=["model", "fault"], columns="mode", values="svc@1", aggfunc="mean")
     return g, by_fault
+
+
+def summarize_ablation(df):
+    """svc@1 per arm on the shared cases, overall and by page type; n is cases per cell."""
+    d = df[df.in_ablation & df["mode"].isin(ABLATION)]
+    if d.empty:
+        return d
+    d = pd.concat([d, d.assign(page="all")])
+    t = d.pivot_table(index=["model", "page"], columns="mode", values="svc@1", aggfunc="mean")
+    t = t[[m for m in ABLATION if m in t]]
+    t["n"] = d[d["mode"] == "oncall"].groupby(["model", "page"]).size()
+    return t

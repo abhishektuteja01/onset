@@ -75,3 +75,32 @@ def test_no_page_means_no_oncall_case(tmp_path):
     assert not (view_dir(cfg, "oncall") / "cases" / "c1").exists()
     assert json.loads((view_dir(cfg, "oncall") / "manifest.json").read_text())["case_ids"] == []
     assert (view_dir(cfg, "oracle") / "cases" / "c1").exists()
+
+
+def test_new_arms_leave_oncall_view_unchanged(tmp_path):
+    """Rule 5: adding the step 3 arms must not move any on-call page or window, or old and new
+    on-call numbers stop being comparable without any error."""
+    T0 = 1_708_474_000
+    cases = ["c1", "c2", "c3"]
+    rng = np.random.default_rng(0)
+    for i, c in enumerate(cases):
+        case = tmp_path / "tasks" / "ds" / "cases" / c
+        case.mkdir(parents=True)
+        t = np.arange(T0, T0 + 1440, dtype=float)
+        lat = 100 + rng.normal(0, 1, 1440)
+        lat[720:] += 300  # users feel the fault: the rule pages a few minutes after it
+        pd.DataFrame({"time": t, "frontend_latency-90": lat, "cartservice_cpu": 50 + rng.normal(0, 1, 1440)}).to_csv(
+            case / "metrics.csv", index=False)
+        (case / "task.json").write_text(json.dumps({
+            "case_id": c, "inject_time": T0 + 720, "standard_window": {"start": T0 + 120, "end": T0 + 1320},
+            "candidate_services": ["cartservice"], "candidate_indicators": ["cpu"]}))
+
+    def oncall_tasks(modes, out):
+        cfg = {**CFG, "paths": {**CFG["paths"], "agent_tasks": tmp_path / "tasks", "views": tmp_path / out},
+               "cases": {**CFG["cases"], "dataset": "ds"}}
+        build_views(cfg, cases, modes)
+        assert (view_dir(cfg, "widedelay") / "cases").exists() == ("widedelay" in modes)
+        return {c: json.loads((view_dir(cfg, "oncall") / "cases" / c / "task.json").read_text()) for c in cases}
+
+    assert oncall_tasks(("oracle", "oncall"), "before") == oncall_tasks(
+        ("widedelay", "oracle", "oncall", "exact"), "after")  # arm draws first: a shared stream would show

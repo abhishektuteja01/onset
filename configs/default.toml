@@ -43,9 +43,17 @@ before_alert_s = [480, 600]
 after_alert_s = [30, 120]
 min_tail_s = 60            # an alert never fires in the last minute of the file
 
+# Step 3 ablation arms, on the same cases as on-call. Their random draws use their own stream,
+# so adding them never moves an on-call window.
+#   exact     : told the true fault start, but sees only the on-call window (less data, start known)
+#   widedelay : page placed 1-8 min after the fault at random (tests leaning on "fault is ~2.5 min before the page")
+[arms]
+wide_delay_s = [60, 480]          # page time = fault start + uniform draw from this range
+wide_before_alert_s = [600, 720]  # window starts this far before the page: >= 2 min of normal data before the fault
+
 [claude]
 models = ["haiku", "sonnet", "opus"]   # `claude --model` aliases
-modes = ["oracle", "oncall"]
+modes = ["oracle", "oncall", "exact", "widedelay"]
 workers = 3
 timeout_s = 900
 
