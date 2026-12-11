@@ -1,18 +1,14 @@
-"""Grade every run against the answers. The only code (with eval/cases.py) that reads answers."""
+"""Grade every run against the answers and rebuild the results store. Eval code is the only code that reads answers."""
 
 import json
 
+import duckdb
 import pandas as pd
 
+from onset.config import load_split
 from onset.env.views import view_dir
 from onset.eval.answers import load_answers
-
-
-def service_of(entry, services):
-    """The candidate service an entry names ("svc" or "svc_indicator"); the longest match wins."""
-    entry = entry.strip().lower()
-    hits = [s for s in services if entry == s or entry.startswith(s + "_")]
-    return max(hits, key=len) if hits else None
+from onset.eval.evidence import check, load_records, look, service_of
 
 
 def score_one(pred, answer, services):
@@ -42,12 +38,13 @@ def ablation_cases(cfg):
 
 
 def score_runs(cfg):
-    """One row per (mode, model, case). Run folders are named <mode>-<model>; anything else is skipped."""
-    answers = load_answers(cfg)
+    """(runs, calls): one row per (mode, model, case) and one per tool call. Folders are named <mode>-<model>."""
+    answers, ev = load_answers(cfg), cfg["evidence"]
+    split = {c: k for k in ("test", "dev", "train") for ids in load_split(cfg)[k].values() for c in ids}
     alerts = cfg["paths"]["views"] / f"oncall-{cfg['cases']['dataset']}.alerts.csv"
     page = pd.read_csv(alerts).set_index("case_id")["alert_source"].to_dict() if alerts.exists() else {}
     common = ablation_cases(cfg)
-    rows, gone = [], 0
+    rows, calls, gone = [], [], 0
     for d in sorted(cfg["paths"]["runs"].iterdir()):
         if not d.is_dir():
             continue
@@ -59,20 +56,46 @@ def score_runs(cfg):
                 gone += 1
                 continue
             task = json.loads(task_file.read_text())
-            usage = p.get("usage") or {}
-            rows.append({"mode": mode, "model": model, "case": p["case_id"], "fault": ans["fault"],
+            usage, svcs = p.get("usage") or {}, task["candidate_services"]
+            key = {"mode": mode, "model": model, "case": p["case_id"]}
+            records = None if model == "baro" else load_records(d / p["case_id"])
+            for c, r in records or []:
+                root_look, passes = look(c, r, ans["service"], svcs, ev)
+                calls.append({**key, "seq": c["seq"], "tool": c["tool"], "args": json.dumps(c.get("args") or {}),
+                              "ok": c["ok"], "root_look": root_look, "root_change": passes, "ms": c.get("ms")})
+            rows.append({**key, "split": split.get(p["case_id"]), "fault": ans["fault"],
                          "page": page.get(p["case_id"]), "in_ablation": p["case_id"] in common,
-                         **score_one(p, ans, task["candidate_services"]),
+                         **score_one(p, ans, svcs),
+                         **({} if model == "baro" else check(records, ans["service"], svcs, ev)),
                          "calls": p.get("tool_calls", 0), "pivot_moves": p.get("pivot_moves", 0),
-                         "cost": usage.get("cost_usd") or 0, "wall_s": usage.get("wall_time_s") or 0})
+                         "cost": usage.get("cost_usd") or 0, "wall_s": usage.get("wall_time_s") or 0,
+                         "input_tokens": usage.get("input_tokens"), "output_tokens": usage.get("output_tokens")})
     if gone:
         print(f"skipped {gone} prediction(s) for cases not in the current views")
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows), pd.DataFrame(calls)
+
+
+def write_store(cfg, runs, calls):
+    """Rebuild the DuckDB store from scratch: the run folders are the source of truth, the store is derived.
+
+    It holds answers (fault, grades), so it lives under runs/, which no agent reads (rule 1).
+    """
+    path = cfg["paths"]["runs"] / "onset.duckdb"
+    path.unlink(missing_ok=True)
+    with duckdb.connect(str(path)) as db:
+        db.register("runs_df", runs)
+        db.register("calls_df", calls)
+        db.execute("CREATE TABLE runs AS SELECT * FROM runs_df")
+        db.execute("CREATE TABLE calls AS SELECT * FROM calls_df")
+    return path
 
 
 def summarize(df):
+    """supported is the share of correct (svc@1) answers that pass the evidence check, among runs with records."""
+    df = df.assign(supported_correct=df["supported"].where((df["svc@1"] == 1) & df["supported"].notna()).astype(float))
     g = df.groupby(["model", "mode"]).agg(n=("case", "size"), svc1=("svc@1", "mean"), svc3=("svc@3", "mean"),
                                            ind1=("ind@1", "mean"), submitted=("submitted", "mean"),
+                                           supported=("supported_correct", "mean"),
                                            calls=("calls", "mean"), pivot_moves=("pivot_moves", "mean"),
                                            cost=("cost", "mean"), wall_s=("wall_s", "mean"))
     by_fault = df.pivot_table(index=["model", "fault"], columns="mode", values="svc@1", aggfunc="mean")

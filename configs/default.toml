@@ -86,3 +86,11 @@ modes = ["oracle", "oncall"]
 
 [baro]
 top_k = 10
+
+# Evidence check v1 (D-013): a correct answer is supported when the run looked at the root's own data
+# and that data shows a change. Logs and rank_anomalies are not evidence in v1.
+[evidence]
+min_shift_sd = 5      # get_metric: best split of the returned series moves >= 5 sd of its before part
+min_points = 3        # each side of a split has at least this many series points
+sd_floor_frac = 0.05  # sd floor, as a fraction of the before mean, so a flat series is not infinitely sensitive
+min_ratio = 1.5       # trace_summary: root p90 or error rate moves 1.5x up or down across the run's pivot

@@ -110,10 +110,10 @@ def cmd_qwen_check(cfg, a):
 
 
 def cmd_score(cfg, a):
-    from onset.eval.score import score_runs, summarize, summarize_ablation
+    from onset.eval.score import score_runs, summarize, summarize_ablation, write_store
 
-    df = score_runs(cfg)
-    df.to_csv(cfg["paths"]["runs"] / "scores.csv", index=False)
+    df, calls = score_runs(cfg)
+    print(f"rebuilt {write_store(cfg, df, calls)}: {len(df)} runs, {len(calls)} calls")
     g, by_fault = summarize(df)
     print(g.round(3).to_string())
     print("\nservice AC@1 by fault (oracle -> oncall):")
@@ -153,7 +153,7 @@ def main(argv=None):
     q = sub.add_parser("run-qwen", help="run Qwen through the vLLM tunnel")
     q.add_argument("--modes", nargs="+")
     sub.add_parser("qwen-check", help="one tool-call request to the vLLM server: PASS or FAIL")
-    sub.add_parser("score", help="grade every run, write runs/scores.csv")
+    sub.add_parser("score", help="grade every run, rebuild the runs/onset.duckdb results store")
     sub.add_parser("shortcut", help="how much the alert delay gives away: BARO pivots and agent pivot moves")
     a = ap.parse_args(argv)
     cfg = config.load(a.config)

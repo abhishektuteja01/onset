@@ -47,7 +47,7 @@ uv run onset audit                  # leak audit: blind export + built views (ex
 uv run onset views                  # build oracle + on-call views (settings in configs/default.toml)
 uv run onset split                  # write the train/dev/test split once; afterwards checks it is unchanged
 uv run onset run --models haiku     # Claude + BARO over the views (uses the subscription)
-uv run onset score                  # grade every run, write runs/scores.csv
+uv run onset score                  # grade every run, rebuild runs/onset.duckdb
 uv run onset shortcut               # alert-delay shortcut: BARO at fixed-guess pivot, agent pivot moves
 uv run onset qwen-check             # PASS/FAIL: vLLM tunnel on :8000 answers a tool call
 uv run onset run-qwen               # Qwen over the views

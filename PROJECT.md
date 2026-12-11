@@ -6,13 +6,14 @@ This file explains what the project is, how each part works, what we have measur
 
 ## Status and next step
 
-- **Done:** step 5. Split frozen in `configs/split.toml` (D-012): test 150 (all 90 TT, 30 OB, 30 SS), dev 60, train 60; the 20 pilot cases are never test.
-- **Next:** step 6, evidence check v1 and the results store.
+- **Done:** step 6. Evidence check v1 (D-013) agrees with a blind hand check on 9 of 10 runs; `onset score` rebuilds `runs/onset.duckdb` (`runs`, `calls`). Pilot runs: 142 of 145 correct Claude answers are supported.
+- **Next:** step 7, the small-model bake-off on dev cases.
 - **Open issues:**
   - Sonnet stops early: 4–7 calls, never checks suspects in 12 of 20 oracle cases, and ranks the `redis_diskio` decoy first in 11. Fix in step 9 with a change that helps every model.
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - Early false alarms are skipped, not shown (D-005). Rebuild counted 2 early detector firings, both in one case. Real on-call shows them; try that later.
   - RE2-TT's raw `logs.csv` and `traces.csv` (20 GB unpacked) live only in `data/RE2/RE2-TT.zip`; `search_logs` and `trace_summary` return nothing on it until the needed windows are unpacked. TT is all test, so fix before step 8.
+  - Evidence check v2: count callers' spans to the root (a delay shows there, not on the root's own spans), and set a minimum request count for trace rows (some p90s rest on 19 requests).
   - Step 8 on 150 test cases with three arms and three runs is too much Claude usage; cut arms or runs for Claude there.
   - Sonnet and Qwen on-call runs are stale (moved to `runs_stale/step2/`); re-run them in step 8.
 
@@ -192,7 +193,13 @@ The scorer is the only code that opens the answers file. It reads each run's sub
 
 A correct name is not enough on its own. A model can name the right service by luck, or by learning the 5-service pattern. So each answer also gets an evidence check: **an answer is supported only if, before submitting, the run looked at the root service's own evidence (its metrics, logs or traces), and that evidence shows a change.**
 
-The pilot checked only the first half of that rule, as a proxy. The full check reads the saved tool results (`results.jsonl`), so it needs no new model runs. A new check counts only after it agrees with a hand check on a sample of runs.
+`onset/eval/evidence.py` reads the saved tool results (`results.jsonl`), so it needs no new model runs (D-013):
+
+- `get_metric` on a root metric counts when the returned series shows a step or spike of at least 5 sd of its quiet part, wherever the pivot was. The agent sees the whole series, so the check does too.
+- `trace_summary` rows for the root count when p90 latency or error rate moves 1.5x up or down across the run's pivot.
+- A ranked list (`rank_anomalies`) is not a look at the root, and log groups are too noisy to count in v1.
+
+It agreed with a blind hand check on 9 of 10 pilot runs.
 
 ### 4.6 Training the small model (phase 3)
 
@@ -361,7 +368,7 @@ Leak audit, oracle and on-call views, the MCP server, and Claude and Qwen runs o
 5. **Freeze the train/test split (done, D-012).**
    - Learn: why only unseen cases give an honest score, and how shortcuts like the 5-service pattern push it up.
    - Decided: all of Train Ticket plus one repeat per (fault, service) cell of OB and SS is test; the rest splits into dev and train.
-6. **Build evidence check v1 and the results store.** Compare the check with a hand check on 10 runs. Store every result in DuckDB, with one command that rebuilds every table.
+6. **Build evidence check v1 and the results store (done, D-013).** Compare the check with a hand check on 10 runs. Store every result in DuckDB, with one command that rebuilds every table.
    - Learn: graders and verifiers, the part training depends on.
    - Decide: how strict the check is. *Pick: the run looked at the root service's own data, and that data shows a change.*
 
@@ -430,7 +437,8 @@ onset/
                      audit.py (leak audit of the export, built views and the split)
   tools/             what the agent calls: toolkit.py (window, pivot), mcp_server.py (logs every call)
   agents/            prompts.py, claude.py (claude -p), qwen.py (vLLM + qwen-check), baro.py
-  eval/              the only code that reads answers: answers.py, cases.py (picks cases), split.py (builds the split), score.py
+  eval/              the only code that reads answers: answers.py, cases.py (picks cases), split.py (builds the split),
+                     evidence.py (evidence check), score.py (grades, rebuilds the DuckDB store)
 tests/               edge cases, leak checks, and equivalence with the phase 0 pilot
 cluster/
   serve_qwen.sbatch  serves Qwen3-4B with vLLM on one Explorer H200
@@ -443,6 +451,7 @@ third_party/RCAEval/ benchmark code, pinned at commit 3c3e25f (v1.12.3)
 data/                raw RCAEval data (RE2-OB is 8.1 GB)
 agent_tasks/         blind export and the answers file
 views/               oracle and on-call views (hard links into agent_tasks/)
+runs/onset.duckdb    results store, rebuilt from the run folders by `onset score`
 runs/<mode>-<model>/  config.toml (the settings used), then one folder per case:
                      prediction.json, calls.jsonl, results.jsonl, submission.json,
                      stdout.json, stderr.txt (Claude), trajectory.jsonl (Qwen)
@@ -467,7 +476,7 @@ Build, check, run, score:
 uv run onset views                  # builds both views
 uv run onset audit                  # leak audit over all 90 cases, then the built views
 uv run onset run                    # Claude models in configs/default.toml, plus BARO
-uv run onset score                  # prints tables, writes runs/scores.csv
+uv run onset score                  # prints tables, rebuilds runs/onset.duckdb
 uv run pytest
 ```
 
