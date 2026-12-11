@@ -11,6 +11,13 @@ dataset = "re2-ob"
 n = 20        # cases in the view, spread over fault types and services
 seed = 0      # picks the cases and drives every random draw in the views
 
+# Each system's user-facing entry service. The alert rule watches its signals, and it is the
+# only service a page may name. A system missing here, or a missing signal column, stops the build.
+[systems]
+re2-ob = "frontend"
+re2-ss = "front-end"
+re2-tt = "ts-ui-dashboard"
+
 # User-facing alert rule, written like a Prometheus rule.
 [alert]
 baseline_s = 300           # learn "normal" from the first 5 minutes of the file (all before the fault)
@@ -21,13 +28,18 @@ group_wait_s = 30          # Alertmanager default group_wait, added to the firin
 threshold_sd = 3           # fire when the last minute's mean > baseline mean + 3 sd
 min_sd_frac = 0.05         # sd floor, as a fraction of the baseline mean, so flat series don't fire on noise
 
+# Signals on the entry service: column <entry>_<metric>, page text "<entry> <label>".
+# A missing required column stops the build (wrong entry name). The error column is optional:
+# RCAEval leaves it out when no errors were recorded (12 RE2-OB, 23 RE2-SS, 3 RE2-TT cases).
 [[alert.signals]]
-column = "frontend_latency-90"
-label = "frontend p90 latency"
+metric = "latency-90"
+label = "p90 latency"
+required = true
 
 [[alert.signals]]
-column = "frontend_error"
-label = "frontend error rate"
+metric = "error"
+label = "error rate"
+required = false
 
 # System-wide detector, used when the user-facing rule never fires (D-005). Names no service.
 # Reuses [alert] for baseline, evaluation grid, for_evals and group_wait. No page at all: case left out.

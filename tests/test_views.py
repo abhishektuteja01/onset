@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 import numpy as np
+import pytest
 import pandas as pd
 
 from conftest import needs
@@ -57,13 +58,14 @@ def test_only_eval_code_opens_the_answers():
 def test_no_page_means_no_oncall_case(tmp_path):
     """A flat case where nothing fires gets no made-up page: it stays in oracle and leaves on-call."""
     cfg = {**CFG, "paths": {**CFG["paths"], "agent_tasks": tmp_path / "tasks", "views": tmp_path / "views"},
-           "cases": {**CFG["cases"], "dataset": "ds"}}
+           "cases": {**CFG["cases"], "dataset": "ds"}, "systems": {"ds": "frontend"}}
     case = tmp_path / "tasks" / "ds" / "cases" / "c1"
     case.mkdir(parents=True)
     T0 = 1_708_474_000
     t = np.arange(T0, T0 + 1200, dtype=float)
     flat = np.where(np.arange(1200) % 2 == 0, 99.0, 101.0)
-    pd.DataFrame({"time": t, "frontend_latency-90": flat, "cartservice_cpu": flat, "redis_cpu": flat}).to_csv(
+    pd.DataFrame({"time": t, "frontend_latency-90": flat, "frontend_error": flat * 0, "cartservice_cpu": flat,
+                  "redis_cpu": flat}).to_csv(
         case / "metrics.csv", index=False)
     (case / "task.json").write_text(json.dumps({
         "inject_time": T0 + 600, "standard_window": {"start": T0, "end": T0 + 1200},
@@ -89,7 +91,8 @@ def test_new_arms_leave_oncall_view_unchanged(tmp_path):
         t = np.arange(T0, T0 + 1440, dtype=float)
         lat = 100 + rng.normal(0, 1, 1440)
         lat[720:] += 300  # users feel the fault: the rule pages a few minutes after it
-        pd.DataFrame({"time": t, "frontend_latency-90": lat, "cartservice_cpu": 50 + rng.normal(0, 1, 1440)}).to_csv(
+        pd.DataFrame({"time": t, "frontend_latency-90": lat, "frontend_error": np.zeros(1440),
+                      "cartservice_cpu": 50 + rng.normal(0, 1, 1440)}).to_csv(
             case / "metrics.csv", index=False)
         (case / "task.json").write_text(json.dumps({
             "case_id": c, "inject_time": T0 + 720, "standard_window": {"start": T0 + 120, "end": T0 + 1320},
@@ -97,10 +100,29 @@ def test_new_arms_leave_oncall_view_unchanged(tmp_path):
 
     def oncall_tasks(modes, out):
         cfg = {**CFG, "paths": {**CFG["paths"], "agent_tasks": tmp_path / "tasks", "views": tmp_path / out},
-               "cases": {**CFG["cases"], "dataset": "ds"}}
+               "cases": {**CFG["cases"], "dataset": "ds"}, "systems": {"ds": "frontend"}}
         build_views(cfg, cases, modes)
         assert (view_dir(cfg, "widedelay") / "cases").exists() == ("widedelay" in modes)
         return {c: json.loads((view_dir(cfg, "oncall") / "cases" / c / "task.json").read_text()) for c in cases}
 
     assert oncall_tasks(("oracle", "oncall"), "before") == oncall_tasks(
         ("widedelay", "oracle", "oncall", "exact"), "after")  # arm draws first: a shared stream would show
+
+
+def test_missing_alert_column_stops_the_build(tmp_path):
+    """A system whose entry service is named differently must fail, not silently page every case
+    through the detector (that would change every on-call result with no warning)."""
+    case = tmp_path / "tasks" / "ds" / "cases" / "c1"
+    case.mkdir(parents=True)
+    T0 = 1_708_474_000
+    t = np.arange(T0, T0 + 1200, dtype=float)
+    pd.DataFrame({"time": t, "front-end_latency-90": 100.0, "front-end_error": 0.0, "carts_cpu": 50.0}).to_csv(
+        case / "metrics.csv", index=False)
+    (case / "task.json").write_text(json.dumps({
+        "inject_time": T0 + 600, "standard_window": {"start": T0, "end": T0 + 1200},
+        "candidate_services": ["carts", "front-end"], "candidate_indicators": ["cpu"]}))
+    cfg = {**CFG, "paths": {**CFG["paths"], "agent_tasks": tmp_path / "tasks", "views": tmp_path / "views"},
+           "cases": {**CFG["cases"], "dataset": "ds"}, "systems": {"ds": "frontend"}}  # wrong entry name
+
+    with pytest.raises(KeyError, match="no alert column"):
+        build_views(cfg, ["c1"])

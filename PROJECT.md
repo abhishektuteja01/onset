@@ -12,7 +12,6 @@ This file explains what the project is, how each part works, what we have measur
   - Sonnet stops early: 4–7 calls, never checks suspects in 12 of 20 oracle cases, and ranks the `redis_diskio` decoy first in 11. Fix in step 9 with a change that helps every model.
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - Early false alarms are skipped, not shown (D-005). Rebuild counted 2 early detector firings, both in one case. Real on-call shows them; try that later.
-  - Views for RE2-SS and RE2-TT need their own alert columns (`front-end_*`, `ts-ui-dashboard_*`; the config names `frontend_*`).
   - RE2-TT's raw `logs.csv` and `traces.csv` (20 GB unpacked) live only in `data/RE2/RE2-TT.zip`; `search_logs` and `trace_summary` return nothing on it until the needed windows are unpacked.
   - Sonnet and Qwen on-call runs are stale (moved to `runs_stale/step2/`); re-run them in step 8.
 

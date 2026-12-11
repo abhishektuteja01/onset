@@ -72,6 +72,11 @@ def detector_alert(metrics, t0, inject, phase, a, d):
     return (t + a["group_wait_s"], d["text"], early) if t is not None else (None, None, early)
 
 
+def entry_service(cfg):
+    """The system's user-facing entry service; a KeyError means the system is missing from [systems]."""
+    return cfg["systems"][cfg["cases"]["dataset"]]
+
+
 def alert_for(case_dir, inject, rng, cfg):
     """One case's page as a dict: alert_time (None if nothing fired), alert_text, source, file_end,
     early_rule and early_detector. source: slo_rule, detector or no_page.
@@ -82,7 +87,12 @@ def alert_for(case_dir, inject, rng, cfg):
     m = m.replace([np.inf, -np.inf], np.nan).ffill()
     t0 = m.index.min()
     phase = int(rng.uniform(0, a["eval_every_s"]))
-    rules = [rule_alert(m[s["column"]], t0, inject, s["label"], phase, a) for s in a["signals"] if s["column"] in m]
+    entry = entry_service(cfg)
+    signals = {f"{entry}_{s['metric']}": (f"{entry} {s['label']}", s["required"]) for s in a["signals"]}
+    missing = [c for c, (_, req) in signals.items() if req and c not in m]
+    if missing:  # skipping would silently turn every page into a detector page
+        raise KeyError(f"{case_dir.name}: no alert column {missing}; check [systems] in the config")
+    rules = [rule_alert(m[col], t0, inject, label, phase, a) for col, (label, _) in signals.items() if col in m]
     det = detector_alert(m, t0, inject, phase, a, d)
     out = {"file_end": int(m.index.max()), "early_rule": sum(r[2] for r in rules), "early_detector": det[2]}
     fired = [r[:2] for r in rules if r[0] is not None]
