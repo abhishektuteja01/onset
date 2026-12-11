@@ -138,3 +138,29 @@ def audit_views(cfg):
     for p in problems:
         print("  -", p)
     return problems
+
+
+def audit_split(cfg):
+    """Check the frozen split. Returns a list of problems; empty means clean.
+
+    1. every in-system (fault, service) cell has exactly one test, one dev and one train case
+    2. every held-out system case is test
+    3. no case that already had a run (seen) is test
+    """
+    from onset.config import load_split
+
+    split, s = load_split(cfg), cfg["split"]
+    where = {cid: k for k in ("test", "dev", "train") for ids in split[k].values() for cid in ids}
+    problems = [f"seen case {c} is test" for c in split["seen"] if where.get(c) == "test"]
+    for ds in s["in_system"]:
+        cells = {}
+        for cid, a in load_answers(cfg, ds).items():
+            cells.setdefault((a["fault"], a["service"]), []).append(where.get(cid))
+        problems += [f"{ds} cell {cell}: {sorted(map(str, ks))}" for cell, ks in cells.items()
+                     if sorted(map(str, ks)) != ["dev", "test", "train"]]
+    for ds in s["heldout"]:
+        problems += [f"{ds}/{c} is {where.get(c)}, not test" for c in load_answers(cfg, ds) if where.get(c) != "test"]
+    print(f"split audit: {len(problems)} problem(s)")
+    for p in problems:
+        print("  -", p)
+    return problems

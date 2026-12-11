@@ -5,6 +5,7 @@
 agent_tasks = "agent_tasks"   # blind export from `rcaeval-agent export` (holds the answers file)
 views = "views"               # oracle and on-call views built by `onset views`
 runs = "runs"                 # one folder per <mode>-<model>, one subfolder per case
+split = "configs/split.toml"  # frozen train/dev/test case ids, written once by `onset split`
 
 [cases]
 dataset = "re2-ob"
@@ -17,6 +18,13 @@ seed = 0      # picks the cases and drives every random draw in the views
 re2-ob = "frontend"
 re2-ss = "front-end"
 re2-tt = "ts-ui-dashboard"
+
+# Train/dev/test split (step 5, D-012). Built once, then frozen: `onset split` never overwrites it.
+[split]
+seed = 0
+in_system = ["re2-ob", "re2-ss"]      # each (fault, service) cell's 3 repeats: one test, one dev, one train
+heldout = ["re2-tt"]                  # every case is test: a system no model trains or tunes on
+seen_runs = ["runs", "runs_stale"]    # a case with a run here was already studied, so it can never be test
 
 # User-facing alert rule, written like a Prometheus rule.
 [alert]

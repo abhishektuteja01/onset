@@ -6,13 +6,14 @@ This file explains what the project is, how each part works, what we have measur
 
 ## Status and next step
 
-- **Done:** step 4 (section 7.2). RE2-SS and RE2-TT exported and audited: the same midpoint leak in every case, candidate lists that hint at the answer, no real fault-tool log lines. RE2-TT keeps raw logs and traces only in its zip (disk). Step 3 results are in section 7.1.
-- **Next:** step 5, freeze the train/test split.
+- **Done:** step 5. Split frozen in `configs/split.toml` (D-012): test 150 (all 90 TT, 30 OB, 30 SS), dev 60, train 60; the 20 pilot cases are never test.
+- **Next:** step 6, evidence check v1 and the results store.
 - **Open issues:**
   - Sonnet stops early: 4–7 calls, never checks suspects in 12 of 20 oracle cases, and ranks the `redis_diskio` decoy first in 11. Fix in step 9 with a change that helps every model.
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - Early false alarms are skipped, not shown (D-005). Rebuild counted 2 early detector firings, both in one case. Real on-call shows them; try that later.
-  - RE2-TT's raw `logs.csv` and `traces.csv` (20 GB unpacked) live only in `data/RE2/RE2-TT.zip`; `search_logs` and `trace_summary` return nothing on it until the needed windows are unpacked.
+  - RE2-TT's raw `logs.csv` and `traces.csv` (20 GB unpacked) live only in `data/RE2/RE2-TT.zip`; `search_logs` and `trace_summary` return nothing on it until the needed windows are unpacked. TT is all test, so fix before step 8.
+  - Step 8 on 150 test cases with three arms and three runs is too much Claude usage; cut arms or runs for Claude there.
   - Sonnet and Qwen on-call runs are stale (moved to `runs_stale/step2/`); re-run them in step 8.
 
 ## Contents
@@ -357,9 +358,9 @@ Leak audit, oracle and on-call views, the MCP server, and Claude and Qwen runs o
 4. **Export RE2-SS and RE2-TT** and run the leak audit on each system.
    - Learn: data leakage, meaning how answers sneak into a test.
    - Decide: RE2 only, or RE1 as well (375 more cases, metrics only)? *Pick: RE2 only for now.*
-5. **Freeze the train/test split.**
+5. **Freeze the train/test split (done, D-012).**
    - Learn: why only unseen cases give an honest score, and how shortcuts like the 5-service pattern push it up.
-   - Decide: hold out a whole system, or part of each system? *Pick: decide with step 4's numbers; leaning toward holding out Train Ticket.*
+   - Decided: all of Train Ticket plus one repeat per (fault, service) cell of OB and SS is test; the rest splits into dev and train.
 6. **Build evidence check v1 and the results store.** Compare the check with a hand check on 10 runs. Store every result in DuckDB, with one command that rebuilds every table.
    - Learn: graders and verifiers, the part training depends on.
    - Decide: how strict the check is. *Pick: the run looked at the root service's own data, and that data shows a change.*
@@ -368,14 +369,14 @@ Leak audit, oracle and on-call views, the MCP server, and Claude and Qwen runs o
 
 ### Phase 2: measure everyone (about 3 days)
 
-7. **Pick the small model with a bake-off.** Run 4 untrained candidates on about 20 training cases (never the test split), oracle and on-call, with the same tools and scoring: Qwen3-4B-Instruct-2507 (the pilot model), Qwen3.5-4B, Qwen3.5-9B and Gemma 4 E4B. GPU time only, no Claude usage.
+7. **Pick the small model with a bake-off.** Run 4 untrained candidates on about 20 dev cases (never the test split), oracle and on-call, with the same tools and scoring: Qwen3-4B-Instruct-2507 (the pilot model), Qwen3.5-4B, Qwen3.5-9B and Gemma 4 E4B. GPU time only, no Claude usage.
    - Learn: choosing a model on your own task, not on public leaderboards, and why picking on test cases inflates the final score.
    - Decide: which model to train (D-008), weighing score against GPU cost per case and room for GRPO on one H200; and whether a larger MoE model (Qwen3.5-35B-A3B or Gemma 4 26B-A4B) joins step 8 as an untrained baseline. *Pick: the best dense model that leaves room for GRPO; add the MoE as a baseline only.*
    - Check first: Qwen3.5 needs vLLM 0.17 or later, and Explorer's CUDA 12.8 driver has only run 0.13 so far (section 11).
 8. **Run every agent on the test split.** That means BARO, the no-telemetry prior, the RCAEval reference agent, Haiku, Sonnet, Opus, the picked base model, and the MoE baseline if step 7 adds it: three arms, three runs each, recording cost, time and tokens.
    - Learn: evals, confidence intervals, and trade-offs between cost and speed.
    - Decide: which models, and how many runs. More runs give surer numbers but use more of the Claude subscription. *Pick: all of the above, three runs.*
-9. **Read 30 failed runs** and sort them by cause. Then fix the prompt and tools, and re-run on the same cases.
+9. **Read 30 failed dev runs** and sort them by cause. Then fix the prompt and tools, and re-run on the same dev cases. Never tune on test runs (rule 3).
    - Learn: error analysis, the skill the job uses most.
    - Decide: which fixes to make. *Rule: a fix must help every agent, so the comparison stays fair.*
 
@@ -388,7 +389,7 @@ Leak audit, oracle and on-call views, the MCP server, and Claude and Qwen runs o
    - Decide: how many runs, and what counts as good. *Pick: correct and supported only, a few hundred runs.*
 11. **Fine-tune the picked model with LoRA on those runs (SFT)** on the cluster, then evaluate it.
     - Learn: fine-tuning, LoRA, and GPU jobs on Slurm.
-    - Decide: when it is good enough to move on. *Pick: when it clearly beats the base model on a validation set drawn from training cases (never the test split).*
+    - Decide: when it is good enough to move on. *Pick: when it clearly beats the base model on the dev split (never the test split).*
 12. **Run GRPO** with TRL and vLLM. Save checkpoints that let a run resume across 8-hour jobs, and read sample runs at every eval.
     - Learn: reinforcement learning, reward design, and reward hacking.
     - Decide: the reward recipe (credit for service, fault type and evidence; the tool-call budget) and the group size. *Pick: start from the draft in section 4.6, with groups of 8.*
@@ -420,15 +421,16 @@ PROJECT.md           this guide
 DECISIONS.md         the design choices that matter, and why
 README.md            the short public version
 pyproject.toml       dependencies (uv); RCAEval comes from third_party/
-configs/default.toml every setting: cases, seed, alert rule, window, models, paths
+configs/default.toml every setting: cases, seed, split, alert rule, window, models, paths
+configs/split.toml   the frozen train/dev/test case ids (D-012); case ids only
 onset/
-  cli.py             the one command: uv run onset <audit|views|run|run-qwen|qwen-check|score>
+  cli.py             the one command: uv run onset <audit|views|split|run|run-qwen|qwen-check|score|shortcut>
   config.py          loads the settings file
   env/               the exam: alerts.py (alert rule, detector), views.py (oracle + on-call views),
-                     audit.py (leak audit of the export and of built views)
+                     audit.py (leak audit of the export, built views and the split)
   tools/             what the agent calls: toolkit.py (window, pivot), mcp_server.py (logs every call)
   agents/            prompts.py, claude.py (claude -p), qwen.py (vLLM + qwen-check), baro.py
-  eval/              the only code that reads answers: answers.py, cases.py (picks cases), score.py
+  eval/              the only code that reads answers: answers.py, cases.py (picks cases), split.py (builds the split), score.py
 tests/               edge cases, leak checks, and equivalence with the phase 0 pilot
 cluster/
   serve_qwen.sbatch  serves Qwen3-4B with vLLM on one Explorer H200
@@ -507,11 +509,10 @@ Runs resume: a case that already has a `prediction.json` is skipped.
 
 ## 13. Open questions
 
-1. **Train/test split.** Leaning toward holding out one whole system (Train Ticket) as the test, which also breaks the 5-service pattern. Train Ticket is much larger and may be too hard for a 4B model, so we decide with phase 1 numbers.
-2. **Reward weights** and the tool-call budget.
-3. **RE1 and RE3.** RE1 (375 metrics-only cases) could add training volume. RE3 (code-level faults) could be a harder stretch test.
-4. **False alarms before the fault.** Skipped and counted for now. Real on-call gets them; show them as extra pages later?
-5. **Waiting for data.** Should the agent be able to wait for more telemetry after the page? That would make the task longer-horizon.
+1. **Reward weights** and the tool-call budget.
+2. **RE1 and RE3.** RE1 (375 metrics-only cases) could add training volume. RE3 (code-level faults) could be a harder stretch test.
+3. **False alarms before the fault.** Skipped and counted for now. Real on-call gets them; show them as extra pages later?
+4. **Waiting for data.** Should the agent be able to wait for more telemetry after the page? That would make the task longer-horizon.
 
 ## 14. Related work
 

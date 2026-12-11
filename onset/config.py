@@ -19,3 +19,8 @@ def load(path=None):
 def dump(cfg):
     """The exact text of the config file, to save next to a run."""
     return Path(cfg["source"]).read_text()
+
+
+def load_split(cfg):
+    """The frozen split: {"seen": [...], "test"|"dev"|"train": {dataset: [case ids]}}. Case ids only."""
+    return tomllib.loads(Path(cfg["paths"]["split"]).read_text())

@@ -1,4 +1,4 @@
-"""The one command: uv run onset <audit|views|run|run-qwen|qwen-check|score|shortcut> [--config path]."""
+"""The one command: uv run onset <audit|views|split|run|run-qwen|qwen-check|score|shortcut> [--config path]."""
 
 import argparse
 import json
@@ -14,14 +14,33 @@ def save_config(cfg, out_dir):
 
 
 def cmd_audit(cfg, a):
-    from onset.env.audit import audit_raw, audit_views
+    from onset.env.audit import audit_raw, audit_split, audit_views
 
     if a.dataset:  # audit another exported system without editing the config
         cfg["cases"]["dataset"] = a.dataset
     if a.target in ("raw", "all"):
         audit_raw(cfg)
-    if a.target in ("views", "all") and audit_views(cfg):
+    bad = a.target in ("views", "all") and audit_views(cfg)
+    bad = (a.target in ("split", "all") and cfg["paths"]["split"].exists() and audit_split(cfg)) or bad
+    if bad:
         raise SystemExit(1)
+
+
+def cmd_split(cfg, a):
+    from onset.eval.split import build_split, seen_cases, to_toml
+
+    path = cfg["paths"]["split"]
+    if path.exists():  # frozen: only check that the settings still rebuild the same file
+        same = to_toml(build_split(cfg, config.load_split(cfg)["seen"])) == path.read_text()
+        print(f"{path.name} is frozen; settings {'rebuild it unchanged' if same else 'NO LONGER rebuild it'}")
+        if not same:
+            raise SystemExit(1)
+        return
+    split = build_split(cfg, seen_cases(cfg))
+    path.write_text(to_toml(split))
+    print(f"wrote {path} ({len(split['seen'])} seen cases kept out of test)")
+    for k in ("test", "dev", "train"):
+        print(f"  {k:5}", {ds: len(v) for ds, v in split[k].items()})
 
 
 def cmd_views(cfg, a):
@@ -123,9 +142,10 @@ def main(argv=None):
     ap.add_argument("--config", help="settings file (default: configs/default.toml)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     au = sub.add_parser("audit", help="leak audit: the blind export (raw), the built views, or both")
-    au.add_argument("--target", choices=["raw", "views", "all"], default="all")
+    au.add_argument("--target", choices=["raw", "views", "split", "all"], default="all")
     au.add_argument("--dataset", help="exported dataset to audit, e.g. re2-ss (default: [cases] dataset)")
     sub.add_parser("views", help="build the oracle and on-call views")
+    sub.add_parser("split", help="write the train/dev/test split once; afterwards check it is unchanged")
     r = sub.add_parser("run", help="run Claude models and BARO over the views")
     r.add_argument("--models", nargs="+")
     r.add_argument("--modes", nargs="+")
@@ -137,7 +157,7 @@ def main(argv=None):
     sub.add_parser("shortcut", help="how much the alert delay gives away: BARO pivots and agent pivot moves")
     a = ap.parse_args(argv)
     cfg = config.load(a.config)
-    {"audit": cmd_audit, "views": cmd_views, "run": cmd_run, "run-qwen": cmd_run_qwen,
+    {"audit": cmd_audit, "views": cmd_views, "split": cmd_split, "run": cmd_run, "run-qwen": cmd_run_qwen,
      "qwen-check": cmd_qwen_check, "score": cmd_score,
      "shortcut": cmd_shortcut}[a.cmd](cfg, a)
 

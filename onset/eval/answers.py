@@ -6,11 +6,11 @@ Rule 1 (CLAUDE.md): answers never reach a prompt, a tool, the MCP server or a fo
 import json
 
 
-def answers_path(cfg):
-    return cfg["paths"]["agent_tasks"] / f"{cfg['cases']['dataset']}.answers.jsonl"
+def answers_path(cfg, dataset=None):
+    return cfg["paths"]["agent_tasks"] / f"{dataset or cfg['cases']['dataset']}.answers.jsonl"
 
 
-def load_answers(cfg):
+def load_answers(cfg, dataset=None):
     """{case_id: {"service", "fault", "indicator", ...}}"""
-    with open(answers_path(cfg)) as f:
+    with open(answers_path(cfg, dataset)) as f:
         return {a["case_id"]: a for a in map(json.loads, f)}

@@ -79,3 +79,9 @@ Each entry gives:
 - Decision: `exact` gives the true start but only the on-call window. `widedelay` places the page at the true start plus a random 1–8 min, with the window starting 10–12 min before the page. Both run on the on-call cases, draw from their own random stream, and are compared with oracle and on-call on the cases all four share.
 - Why: the on-call drop mixes hiding the start, seeing less data, and a guessable page delay (15 of 19 real pages land 122–193 s after the fault). Each arm removes one cause.
 - Instead of: adding a random wait on top of the real page (only lengthens delays, so the "about 2.5 min" guess still mostly works), or tuning the detector to spread its delays (can't set the range).
+
+## D-012: The split holds out all of Train Ticket plus one repeat per cell of OB and SS
+- 2026-12-10 · accepted
+- Decision: `configs/split.toml`, written once by `onset split`. In RE2-OB and RE2-SS each (fault, service) cell's 3 repeats go one each to test, dev and train (seed 0). All 90 RE2-TT cases are test. Cases that already had a run (the 20 pilot OB cases) can't be test. Test totals 150, dev 60, train 60. Train feeds SFT and GRPO; dev is for the bake-off, error analysis and "good enough?" checks; test is read once per model.
+- Why: two numbers. Seen systems show whether training helps; Train Ticket, which faults 5 services no other system does, shows whether the skill carries over. The gap between them measures the 5-service shortcut.
+- Instead of: Train Ticket alone as test (can't tell "new system" from "harder system", and a 4B model may score near zero there), or one repeat per cell in every system (train and test fault the same services, so the shortcut inflates the score).
