@@ -77,12 +77,46 @@ modes = ["oracle", "oncall", "exact", "widedelay"]
 workers = 3
 timeout_s = 900
 
-[qwen]
-name = "qwen4b"                                  # run folder name: runs/<mode>-qwen4b
-model = "openai/Qwen/Qwen3-4B-Instruct-2507"     # LiteLLM model id for the vLLM server
-api_base = "http://localhost:8000/v1"            # vLLM through the SSH tunnel
+# Local models on vLLM (step 7 bake-off, D-014). One server per model; `onset run-local --model <name>`.
+# Every model is served by the same vLLM build. Sampling follows each model card; runs sample, so repeats differ.
+[local]
+api_base = "http://localhost:8000/v1"
 max_steps = 20
-modes = ["oracle", "oncall"]
+max_model_len = 32768
+workers = 4
+vllm = "https://github.com/vllm-project/vllm/releases/download/v0.24.0/vllm-0.24.0+cu129-cp38-abi3-manylinux_2_28_x86_64.whl"
+torch_backend = "cu129"   # CUDA 12.9 build; runs on Explorer's 12.8 driver (checked in job 12591349)
+
+[[local.models]]
+name = "qwen3-4b"                      # run folder name: <mode>-qwen3-4b
+hf = "Qwen/Qwen3-4B-Instruct-2507"
+tool_parser = "hermes"
+reasoning_parser = ""                  # cannot think
+sampling = { temperature = 0.7, top_p = 0.8, top_k = 20 }
+
+[[local.models]]
+name = "qwen35-4b"
+hf = "Qwen/Qwen3.5-4B"
+tool_parser = "qwen3_coder"
+reasoning_parser = "qwen3"
+sampling = { temperature = 0.7, top_p = 0.8, top_k = 20, presence_penalty = 1.5 }
+think_sampling = { temperature = 1.0, top_p = 0.95, top_k = 20, presence_penalty = 1.5 }
+
+[[local.models]]
+name = "qwen35-9b"
+hf = "Qwen/Qwen3.5-9B"
+tool_parser = "qwen3_coder"
+reasoning_parser = "qwen3"
+sampling = { temperature = 0.7, top_p = 0.8, top_k = 20, presence_penalty = 1.5 }
+think_sampling = { temperature = 1.0, top_p = 0.95, top_k = 20, presence_penalty = 1.5 }
+
+[[local.models]]
+name = "gemma4-e4b"
+hf = "google/gemma-4-E4B-it"
+tool_parser = "gemma4"                 # to confirm on the first Gemma job
+reasoning_parser = "gemma4"
+sampling = { temperature = 1.0, top_p = 0.95, top_k = 64 }
+think_sampling = { temperature = 1.0, top_p = 0.95, top_k = 64 }
 
 [baro]
 top_k = 10

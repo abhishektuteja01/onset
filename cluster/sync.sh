@@ -1,0 +1,21 @@
+#!/bin/bash
+# Move code to Explorer or runs back, through the transfer node (HPC.md §2). Never copies agent_tasks/ (answers, rule 1).
+#   cluster/sync.sh push         # code and configs (small; big data goes through Open OnDemand, HPC.md §5.2)
+#   cluster/sync.sh pull dev     # runs/dev from Explorer into runs/dev
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# cluster/local.env (not in git) sets HPC_USER, HPC_KEY and HPC_XFER; see HPC.md (local) §1
+source cluster/local.env
+HOST=$HPC_USER@$HPC_XFER
+DIR=/scratch/$HPC_USER/onset
+export RSYNC_RSH="ssh -i $HPC_KEY -o ServerAliveInterval=15"
+case "${1:-}" in
+  push)
+    rsync -a --delete --exclude __pycache__ onset configs cluster pyproject.toml uv.lock "$HOST:$DIR/"
+    rsync -a --delete --exclude .git --exclude RCAEval.egg-info third_party/RCAEval "$HOST:$DIR/third_party/"
+    ;;
+  pull)
+    mkdir -p runs && rsync -a "$HOST:$DIR/runs/${2:?split}" runs/
+    ;;
+  *) echo "usage: $0 push | pull <split>"; exit 1 ;;
+esac

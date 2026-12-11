@@ -11,6 +11,7 @@ All views share one toolkit, one prompt skeleton and one candidate list, so the 
 difference between them is the time information.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -35,6 +36,12 @@ ROW_FILES = {"metrics_raw.csv": "time", "logs.csv": "timestamp", "traces.csv": "
 
 def view_dir(cfg, mode):
     return cfg["paths"]["views"] / f"{mode}-{cfg['cases']['dataset']}"
+
+
+def case_rng(seed, case_id, stream=0):
+    """A random stream owned by one case, so its page and window don't depend on which other cases are built."""
+    h = int.from_bytes(hashlib.sha256(case_id.encode()).digest()[:8], "big")
+    return np.random.default_rng([seed, stream, h])
 
 
 def in_window(times, start, end):
@@ -64,19 +71,19 @@ def build_views(cfg, cases, modes=MODES):
     """Write the views for `cases`; returns a DataFrame with one row per case's on-call page."""
     task_dir = cfg["paths"]["agent_tasks"] / cfg["cases"]["dataset"]
     out_dir = cfg["paths"]["views"]
-    w = cfg["window"]
-    rng = np.random.default_rng(cfg["cases"]["seed"])
-    arm_rng = np.random.default_rng([cfg["cases"]["seed"], 1])  # own stream: arms never shift on-call draws
-    arms = cfg["arms"]
+    w, seed, arms = cfg["window"], cfg["cases"]["seed"], cfg["arms"]
+    rngs = {c: case_rng(seed, c) for c in cases}  # page, then on-call window
+    arm_rngs = {c: case_rng(seed, c, stream=1) for c in cases}  # own stream: arms never shift on-call draws
+    # one candidate list for the whole system (every exported case), so any case set gets the same list (D-004)
     vocab_s, vocab_i = set(), set()
-    for c in cases:
-        t = json.loads((task_dir / "cases" / c / "task.json").read_text())
+    for f in (task_dir / "cases").glob("*/task.json"):
+        t = json.loads(f.read_text())
         vocab_s |= set(t["candidate_services"])
         vocab_i |= set(t["candidate_indicators"])
     pages = {}  # the on-call page for each case, drawn once
     for c in cases:
         inject = json.loads((task_dir / "cases" / c / "task.json").read_text())["inject_time"]
-        pages[c] = alert_for(task_dir / "cases" / c, inject, rng, cfg)
+        pages[c] = alert_for(task_dir / "cases" / c, inject, rngs[c], cfg)
     meta, windows = {}, {}  # windows: each case's on-call (start, now), reused by the exact arm
     for mode in modes:
         view = view_dir(cfg, mode)
@@ -87,7 +94,6 @@ def build_views(cfg, cases, modes=MODES):
             src, dst = task_dir / "cases" / c, view / "cases" / c
             t = json.loads((src / "task.json").read_text())
             inject = t["inject_time"]
-            # one candidate list for every case, so the list carries no hint (D-004)
             t["candidate_services"], t["candidate_indicators"] = sorted(vocab_s), sorted(vocab_i)
             if mode == "oracle":
                 t.update(mode="oracle", pivot_time=inject, data_start=t["standard_window"]["start"],
@@ -99,8 +105,8 @@ def build_views(cfg, cases, modes=MODES):
                 if p["alert_time"] is None:  # monitoring never paged: no on-call case (D-005)
                     continue
                 alert = min(p["alert_time"], p["file_end"] - w["min_tail_s"])
-                start = alert - int(rng.uniform(*w["before_alert_s"]))
-                now = min(alert + int(rng.uniform(*w["after_alert_s"])), p["file_end"])
+                start = alert - int(rngs[c].uniform(*w["before_alert_s"]))
+                now = min(alert + int(rngs[c].uniform(*w["after_alert_s"])), p["file_end"])
                 windows[c] = (start, now)
                 t.update(mode="oncall", pivot_time=alert, alert_time=alert, alert_text=p["alert_text"],
                          data_start=start, data_end=now)
@@ -114,9 +120,9 @@ def build_views(cfg, cases, modes=MODES):
                 p = pages[c]
                 if p["alert_time"] is None:  # keep the on-call case set; there is no page text to reuse
                     continue
-                alert = min(inject + int(arm_rng.uniform(*arms["wide_delay_s"])), p["file_end"] - w["min_tail_s"])
-                start = alert - int(arm_rng.uniform(*arms["wide_before_alert_s"]))
-                now = min(alert + int(arm_rng.uniform(*w["after_alert_s"])), p["file_end"])
+                alert = min(inject + int(arm_rngs[c].uniform(*arms["wide_delay_s"])), p["file_end"] - w["min_tail_s"])
+                start = alert - int(arm_rngs[c].uniform(*arms["wide_before_alert_s"]))
+                now = min(alert + int(arm_rngs[c].uniform(*w["after_alert_s"])), p["file_end"])
                 t.update(mode="widedelay", pivot_time=alert, alert_time=alert, alert_text=p["alert_text"],
                          data_start=start, data_end=now)
                 meta.setdefault(c, {"case_id": c})["wide_delay_s"] = alert - inject

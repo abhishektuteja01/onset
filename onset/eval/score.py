@@ -5,8 +5,9 @@ import json
 import duckdb
 import pandas as pd
 
+from onset import config
 from onset.config import load_split
-from onset.env.views import view_dir
+from onset.env.views import MODES, view_dir
 from onset.eval.answers import load_answers
 from onset.eval.evidence import check, load_records, look, service_of
 
@@ -22,9 +23,14 @@ def score_one(pred, answer, services):
 
 
 def load_preds(run_dir, model):
+    """[(prediction, folder with its tool records, repeat)]. Repeats live in r<k>/ folders; older runs have none."""
     if model == "baro":
-        return [json.loads(l) for l in open(run_dir / "preds.jsonl")]
-    return [json.loads(p.read_text()) for p in sorted(run_dir.glob("*/prediction.json"))]
+        return [(json.loads(l), None, 1) for l in open(run_dir / "preds.jsonl")]
+    out = []
+    for f in sorted(run_dir.rglob("prediction.json")):
+        rep = f.parent.parent.name
+        out.append((json.loads(f.read_text()), f.parent, int(rep[1:]) if rep[:1] == "r" and rep[1:].isdigit() else 1))
+    return out
 
 
 ABLATION = ("oracle", "exact", "oncall", "widedelay")  # step 3: one thing changes between neighbours
@@ -37,19 +43,38 @@ def ablation_cases(cfg):
     return set.intersection(*sets) if len(sets) == len(ABLATION) - 1 else set()
 
 
+def scopes(cfg):
+    """(set name, settings) for the pilot runs (runs/) and each split's runs (runs/<split>/<dataset>/)."""
+    out = [("pilot", cfg)]
+    for split in ("dev", "train", "test"):
+        for d in sorted((cfg["paths"]["runs"] / split).glob("*")):
+            if d.is_dir():
+                out.append((split, config.scoped(cfg, split, d.name)))
+    return out
+
+
 def score_runs(cfg):
-    """(runs, calls): one row per (mode, model, case) and one per tool call. Folders are named <mode>-<model>."""
-    answers, ev = load_answers(cfg), cfg["evidence"]
+    """(runs, calls): one row per (set, mode, model, case, repeat) and one per tool call."""
     split = {c: k for k in ("test", "dev", "train") for ids in load_split(cfg)[k].values() for c in ids}
+    rows, calls = [], []
+    for name, c in scopes(cfg):
+        r, k = score_scope(c, name, split)
+        rows += r
+        calls += k
+    return pd.DataFrame(rows), pd.DataFrame(calls)
+
+
+def score_scope(cfg, set_name, split):
+    answers, ev = load_answers(cfg), cfg["evidence"]
     alerts = cfg["paths"]["views"] / f"oncall-{cfg['cases']['dataset']}.alerts.csv"
     page = pd.read_csv(alerts).set_index("case_id")["alert_source"].to_dict() if alerts.exists() else {}
     common = ablation_cases(cfg)
     rows, calls, gone = [], [], 0
     for d in sorted(cfg["paths"]["runs"].iterdir()):
-        if not d.is_dir():
+        mode, _, model = d.name.partition("-")
+        if not d.is_dir() or mode not in MODES:
             continue
-        mode, model = d.name.split("-", 1)
-        for p in load_preds(d, model):
+        for p, rec_dir, rep in load_preds(d, model):
             ans = answers[p["case_id"]]
             task_file = view_dir(cfg, mode) / "cases" / p["case_id"] / "task.json"
             if not task_file.exists():  # case not in the current view (e.g. no page); a stale run
@@ -57,8 +82,9 @@ def score_runs(cfg):
                 continue
             task = json.loads(task_file.read_text())
             usage, svcs = p.get("usage") or {}, task["candidate_services"]
-            key = {"mode": mode, "model": model, "case": p["case_id"]}
-            records = None if model == "baro" else load_records(d / p["case_id"])
+            key = {"set": set_name, "dataset": cfg["cases"]["dataset"], "mode": mode, "model": model,
+                   "case": p["case_id"], "rep": rep}
+            records = None if rec_dir is None else load_records(rec_dir)
             for c, r in records or []:
                 root_look, passes = look(c, r, ans["service"], svcs, ev)
                 calls.append({**key, "seq": c["seq"], "tool": c["tool"], "args": json.dumps(c.get("args") or {}),
@@ -67,12 +93,12 @@ def score_runs(cfg):
                          "page": page.get(p["case_id"]), "in_ablation": p["case_id"] in common,
                          **score_one(p, ans, svcs),
                          **({} if model == "baro" else check(records, ans["service"], svcs, ev)),
-                         "calls": p.get("tool_calls", 0), "pivot_moves": p.get("pivot_moves", 0),
+                         "stop": p.get("stop"), "calls": p.get("tool_calls", 0), "pivot_moves": p.get("pivot_moves", 0),
                          "cost": usage.get("cost_usd") or 0, "wall_s": usage.get("wall_time_s") or 0,
                          "input_tokens": usage.get("input_tokens"), "output_tokens": usage.get("output_tokens")})
     if gone:
-        print(f"skipped {gone} prediction(s) for cases not in the current views")
-    return pd.DataFrame(rows), pd.DataFrame(calls)
+        print(f"{set_name}/{cfg['cases']['dataset']}: skipped {gone} prediction(s) for cases not in the current views")
+    return rows, calls
 
 
 def write_store(cfg, runs, calls):
@@ -93,18 +119,19 @@ def write_store(cfg, runs, calls):
 def summarize(df):
     """supported is the share of correct (svc@1) answers that pass the evidence check, among runs with records."""
     df = df.assign(supported_correct=df["supported"].where((df["svc@1"] == 1) & df["supported"].notna()).astype(float))
-    g = df.groupby(["model", "mode"]).agg(n=("case", "size"), svc1=("svc@1", "mean"), svc3=("svc@3", "mean"),
+    g = df.groupby(["set", "model", "mode"]).agg(n=("case", "size"), cases=("case", "nunique"), svc1=("svc@1", "mean"), svc3=("svc@3", "mean"),
                                            ind1=("ind@1", "mean"), submitted=("submitted", "mean"),
                                            supported=("supported_correct", "mean"),
                                            calls=("calls", "mean"), pivot_moves=("pivot_moves", "mean"),
+                                           out_tok=("output_tokens", "mean"),
                                            cost=("cost", "mean"), wall_s=("wall_s", "mean"))
-    by_fault = df.pivot_table(index=["model", "fault"], columns="mode", values="svc@1", aggfunc="mean")
+    by_fault = df.pivot_table(index=["set", "model", "fault"], columns="mode", values="svc@1", aggfunc="mean")
     return g, by_fault
 
 
 def summarize_ablation(df):
     """svc@1 per arm on the shared cases, overall and by page type; n is cases per cell."""
-    d = df[df.in_ablation & df["mode"].isin(ABLATION)]
+    d = df[(df["set"] == "pilot") & df.in_ablation & df["mode"].isin(ABLATION)]
     if d.empty:
         return d
     d = pd.concat([d, d.assign(page="all")])

@@ -39,6 +39,14 @@ Start every session by reading "Status and next step" at the top of `PROJECT.md`
 5. After changing the environment, prompt or tools, re-run the baselines on the same cases before comparing.
 6. A new scorer or evidence check counts only after it agrees with a hand check on a sample of runs.
 
+## Big batches (GPU jobs, full Claude runs)
+
+1. Smoke test first: run 3 cases end to end and score them. Read the results before launching the rest.
+2. Check before launch: `onset local-check` for vLLM, and the config saved next to the runs.
+3. Make it resumable: finished runs are skipped, so a lost job or slot loses only runs in progress.
+4. Short checks on `gpu-short`, long runs on `gpu`. Long batches don't depend on the laptop staying awake.
+5. Stage it: spend a little on every option, then more only on the ones still in the running.
+
 ## Commands
 
 ```bash
@@ -49,8 +57,10 @@ uv run onset split                  # write the train/dev/test split once; after
 uv run onset run --models haiku     # Claude + BARO over the views (uses the subscription)
 uv run onset score                  # grade every run, rebuild runs/onset.duckdb
 uv run onset shortcut               # alert-delay shortcut: BARO at fixed-guess pivot, agent pivot moves
-uv run onset qwen-check             # PASS/FAIL: vLLM tunnel on :8000 answers a tool call
-uv run onset run-qwen               # Qwen over the views
+uv run onset views --split dev      # views for every dev case, under views/dev/
+uv run onset local-check --model X  # PASS/FAIL: vLLM on :8000 answers a tool call
+uv run onset run-local --model X    # a [[local.models]] model on a split (runs/<split>/<ds>/)
+sbatch cluster/run_local.sbatch X [run-local args]   # same, on a GPU node next to its own vLLM
 uv run pytest                       # tests; data-dependent ones skip without views/ and runs/
 ```
 

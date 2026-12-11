@@ -126,3 +126,32 @@ def test_missing_alert_column_stops_the_build(tmp_path):
 
     with pytest.raises(KeyError, match="no alert column"):
         build_views(cfg, ["c1"])
+
+
+def test_case_exam_independent_of_case_set(tmp_path):
+    """A case's exam (page, window, candidate lists) must not depend on which other cases are built with it,
+    or the same dev/test case quietly gets a different exam in each build, and a small build's
+    candidate list could hint at the answer (D-004)."""
+    T0 = 1_708_474_000
+    cases = ["c1", "c2", "c3"]
+    rng = np.random.default_rng(0)
+    for i, c in enumerate(cases):
+        case = tmp_path / "tasks" / "ds" / "cases" / c
+        case.mkdir(parents=True)
+        t = np.arange(T0, T0 + 1440, dtype=float)
+        lat = 100 + rng.normal(0, 1, 1440)
+        lat[720:] += 300
+        pd.DataFrame({"time": t, "frontend_latency-90": lat, "frontend_error": np.zeros(1440),
+                      "cartservice_cpu": 50 + rng.normal(0, 1, 1440)}).to_csv(case / "metrics.csv", index=False)
+        (case / "task.json").write_text(json.dumps({
+            "case_id": c, "inject_time": T0 + 720, "standard_window": {"start": T0 + 120, "end": T0 + 1320},
+            "candidate_services": ["cartservice"], "candidate_indicators": ["cpu", f"only_in_{c}"]}))
+
+    def tasks(built, out):
+        cfg = {**CFG, "paths": {**CFG["paths"], "agent_tasks": tmp_path / "tasks", "views": tmp_path / out},
+               "cases": {**CFG["cases"], "dataset": "ds"}, "systems": {"ds": "frontend"}}
+        build_views(cfg, built)
+        return {m: json.loads((view_dir(cfg, m) / "cases" / "c2" / "task.json").read_text())
+                for m in ("oracle", "oncall", "exact", "widedelay")}
+
+    assert tasks(["c2"], "alone") == tasks(cases, "all")

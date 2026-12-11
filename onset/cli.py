@@ -1,4 +1,4 @@
-"""The one command: uv run onset <audit|views|split|run|run-qwen|qwen-check|score|shortcut> [--config path]."""
+"""The one command: uv run onset <audit|views|split|run|run-local|local-check|serve-env|score|shortcut> [--config path]."""
 
 import argparse
 import json
@@ -13,9 +13,21 @@ def save_config(cfg, out_dir):
     (out_dir / "config.toml").write_text(config.dump(cfg))
 
 
+def split_sets(cfg, split, datasets=None):
+    """(dataset, scoped settings, case ids) for each system with cases in this split."""
+    ids = config.load_split(cfg)[split]
+    return [(ds, config.scoped(cfg, split, ds), ids[ds]) for ds in datasets or ids if ids.get(ds)]
+
+
 def cmd_audit(cfg, a):
     from onset.env.audit import audit_raw, audit_split, audit_views
 
+    if a.split:  # a split's views, every system in it
+        bad = [p for ds, c, _ in split_sets(cfg, a.split, a.dataset and [a.dataset])
+               for p in audit_views(c, a.modes)]
+        if bad:
+            raise SystemExit(1)
+        return
     if a.dataset:  # audit another exported system without editing the config
         cfg["cases"]["dataset"] = a.dataset
     if a.target in ("raw", "all"):
@@ -44,14 +56,17 @@ def cmd_split(cfg, a):
 
 
 def cmd_views(cfg, a):
-    from onset.env.views import build_views
+    from onset.env.views import MODES, build_views
     from onset.eval.cases import pick_cases
 
-    cases = pick_cases(cfg)
-    meta = build_views(cfg, cases)
-    print(f"{len(cases)} cases: {cases}")
-    print(meta.describe().round(1).to_string())
-    print(meta.alert_source.value_counts().to_string())
+    if a.split:  # every case of the split, per system, under views/<split>/
+        sets = split_sets(cfg, a.split, a.dataset and [a.dataset])
+    else:  # the pilot cases, under views/
+        sets = [(cfg["cases"]["dataset"], cfg, pick_cases(cfg))]
+    for ds, c, cases in sets:
+        meta = build_views(c, cases, tuple(a.modes or MODES))
+        print(f"{ds}: {len(cases)} cases")
+        print(meta.alert_source.value_counts().to_string())
 
 
 def cmd_run(cfg, a):
@@ -85,25 +100,40 @@ def cmd_run(cfg, a):
         list(ex.map(go, jobs))
 
 
-def cmd_run_qwen(cfg, a):
-    from onset.agents.qwen import run_case
+def cmd_run_local(cfg, a):
+    from onset.agents.local import model_cfg, run_all
     from onset.env.views import view_dir
 
-    q = cfg["qwen"]
-    for mode in a.modes or q["modes"]:
-        out = cfg["paths"]["runs"] / f"{mode}-{q['name']}"
-        save_config(cfg, out)
-        for case in sorted((view_dir(cfg, mode) / "cases").iterdir()):
-            p = run_case(mode, case, out, q)
-            if p:
-                print(f"{mode:6} {q['name']} {case.name} {p['stop']:9} calls={p['tool_calls']:2} top={p['ranks'][:1]}",
-                      flush=True)
+    local = cfg["local"]
+    model_cfg(local, a.model)  # fail fast on an unknown name
+    jobs = []
+    for ds, c, _ in split_sets(cfg, a.split, a.dataset and [a.dataset]):
+        for mode in a.modes:
+            cases = sorted((view_dir(c, mode) / "cases").iterdir())[: a.limit]
+            out = c["paths"]["runs"] / f"{mode}-{a.model}"
+            save_config(cfg, out)
+            jobs += [(mode, case, out / f"r{r}" / case.name, a.model) for r in range(1, a.runs + 1) for case in cases]
+    print(f"{len(jobs)} runs of {a.model} (finished ones are skipped)", flush=True)
+    for p in run_all(jobs, local, a.workers or local["workers"]):
+        u = p["usage"]
+        print(f"{p['mode']:6} {p['case_id']} {p['stop'][:30]:30} calls={p['tool_calls']:2} top={p['ranks'][:1]} "
+              f"out_tok={u.get('output_tokens')} {u.get('wall_time_s')}s", flush=True)
 
 
-def cmd_qwen_check(cfg, a):
-    from onset.agents.qwen import check
+def cmd_serve_env(cfg, a):
+    """Shell variables for cluster/run_local.sbatch, so serving settings come from the config."""
+    from onset.agents.local import model_cfg
 
-    ok, detail = check(cfg["qwen"])
+    local = cfg["local"]
+    m, _ = model_cfg(local, a.model)
+    print(f"VLLM_SPEC={local['vllm']} TORCH_BACKEND={local['torch_backend']} MODEL={m['hf']} "
+          f"PARSER={m['tool_parser']} REASONING_PARSER={m.get('reasoning_parser', '')} MAX_LEN={local['max_model_len']}")
+
+
+def cmd_local_check(cfg, a):
+    from onset.agents.local import check
+
+    ok, detail = check(cfg["local"], a.model)
     print(("PASS" if ok else "FAIL") + ": " + detail)
     if not ok:
         raise SystemExit(1)
@@ -144,21 +174,35 @@ def main(argv=None):
     au = sub.add_parser("audit", help="leak audit: the blind export (raw), the built views, or both")
     au.add_argument("--target", choices=["raw", "views", "split", "all"], default="all")
     au.add_argument("--dataset", help="exported dataset to audit, e.g. re2-ss (default: [cases] dataset)")
-    sub.add_parser("views", help="build the oracle and on-call views")
+    au.add_argument("--split", help="audit this split's views (views/<split>/) instead of the pilot views")
+    au.add_argument("--modes", nargs="+", help="with --split: the modes that were built")
+    v = sub.add_parser("views", help="build views: the pilot cases, or every case of a split (--split)")
+    v.add_argument("--split", choices=["dev", "train", "test"])
+    v.add_argument("--dataset", help="with --split: only this system")
+    v.add_argument("--modes", nargs="+", help="modes to build (default: all)")
     sub.add_parser("split", help="write the train/dev/test split once; afterwards check it is unchanged")
     r = sub.add_parser("run", help="run Claude models and BARO over the views")
     r.add_argument("--models", nargs="+")
     r.add_argument("--modes", nargs="+")
     r.add_argument("--workers", type=int)
-    q = sub.add_parser("run-qwen", help="run Qwen through the vLLM tunnel")
-    q.add_argument("--modes", nargs="+")
-    sub.add_parser("qwen-check", help="one tool-call request to the vLLM server: PASS or FAIL")
+    q = sub.add_parser("run-local", help="run a [[local.models]] model on a split's views, runs/<split>/<ds>/<mode>-<model>/r<k>/")
+    q.add_argument("--model", required=True, help="a [[local.models]] name; add -think for thinking on")
+    q.add_argument("--split", default="dev", choices=["dev", "train", "test"])
+    q.add_argument("--dataset", help="only this system")
+    q.add_argument("--modes", nargs="+", default=["oncall"])
+    q.add_argument("--runs", type=int, default=1, help="repeats per case")
+    q.add_argument("--limit", type=int, help="first N cases per system and mode (smoke test)")
+    q.add_argument("--workers", type=int)
+    for name, h in (("local-check", "one tool-call request to the vLLM server: PASS or FAIL"),
+                    ("serve-env", "print the vLLM serving settings for a model, for cluster/run_local.sbatch")):
+        sp = sub.add_parser(name, help=h)
+        sp.add_argument("--model", required=True)
     sub.add_parser("score", help="grade every run, rebuild the runs/onset.duckdb results store")
     sub.add_parser("shortcut", help="how much the alert delay gives away: BARO pivots and agent pivot moves")
     a = ap.parse_args(argv)
     cfg = config.load(a.config)
-    {"audit": cmd_audit, "views": cmd_views, "split": cmd_split, "run": cmd_run, "run-qwen": cmd_run_qwen,
-     "qwen-check": cmd_qwen_check, "score": cmd_score,
+    {"audit": cmd_audit, "views": cmd_views, "split": cmd_split, "run": cmd_run, "run-local": cmd_run_local,
+     "local-check": cmd_local_check, "serve-env": cmd_serve_env, "score": cmd_score,
      "shortcut": cmd_shortcut}[a.cmd](cfg, a)
 
 

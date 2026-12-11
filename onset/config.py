@@ -21,6 +21,13 @@ def dump(cfg):
     return Path(cfg["source"]).read_text()
 
 
+def scoped(cfg, split, dataset):
+    """Settings for one split's cases of one system: views under views/<split>/, runs under runs/<split>/<dataset>/."""
+    paths = cfg["paths"]
+    return {**cfg, "paths": {**paths, "views": paths["views"] / split, "runs": paths["runs"] / split / dataset},
+            "cases": {**cfg["cases"], "dataset": dataset}, "set": split}
+
+
 def load_split(cfg):
     """The frozen split: {"seen": [...], "test"|"dev"|"train": {dataset: [case ids]}}. Case ids only."""
     return tomllib.loads(Path(cfg["paths"]["split"]).read_text())

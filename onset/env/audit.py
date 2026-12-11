@@ -78,7 +78,7 @@ def audit_raw(cfg):
     return df
 
 
-def audit_views(cfg):
+def audit_views(cfg, modes=None):
     """Check every built view for leaks. Returns a list of problems; empty means clean.
 
     1. no answers file anywhere under views/
@@ -94,16 +94,22 @@ def audit_views(cfg):
     from onset.env.views import ALERT_MODES, MODES, ROW_FILES, SERIES_FILES, LEAKY_KEYS, view_dir
     from RCAEval.agent.toolkit import to_seconds
 
+    from onset.config import load_split
+
     root = cfg["paths"]["views"]
+    split = load_split(cfg) if cfg.get("set") else None
     entry = entry_service(cfg)
     problems = [f"answers file in views: {p}" for p in root.rglob("*answers*")]
     raw_dir = cfg["paths"]["agent_tasks"] / cfg["cases"]["dataset"] / "cases"
-    for mode in MODES:
+    for mode in modes or MODES:
         view = view_dir(cfg, mode)
         if not view.exists():
             problems.append(f"missing view {view}")
             continue
         lists, positions = set(), []
+        if split:  # rule 3: a split's views hold only that split's cases
+            own = set(split[cfg["set"]].get(cfg["cases"]["dataset"], []))
+            problems += [f"{mode}/{c.name}: not a {cfg['set']} case" for c in (view / "cases").iterdir() if c.name not in own]
         for case in sorted((view / "cases").iterdir()):
             t = json.loads((case / "task.json").read_text())
             problems += [f"{mode}/{case.name}: task.json has {k}" for k in LEAKY_KEYS if k in t]
