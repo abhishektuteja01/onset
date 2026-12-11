@@ -86,6 +86,7 @@ def audit_views(cfg):
     3. every case shares one candidate list (D-004)
     4. every file's time range sits inside the case's [data_start, data_end]
     5. every on-call alert sits inside its window and not in the file's last min_tail_s seconds
+    6. no on-call page names a service other than frontend, the user-facing entry point (D-005)
     Also prints where the true fault start falls inside each on-call window: it should vary
     from case to case, not sit at a fixed spot.
     """
@@ -119,6 +120,10 @@ def audit_views(cfg):
                 file_end = pd.read_csv(raw_dir / case.name / "metrics.csv", usecols=["time"])["time"].max()
                 if t["alert_time"] > file_end - cfg["window"]["min_tail_s"]:
                     problems.append(f"oncall/{case.name}: alert fires in the last {cfg['window']['min_tail_s']} s of the file")
+                named = [s for s in t["candidate_services"] if s != "frontend"
+                         and re.search(rf"(?<![\w-]){re.escape(s)}(?![\w-])", t["alert_text"])]
+                if named:
+                    problems.append(f"oncall/{case.name}: page names {named}")
                 if not start < t["alert_time"] < end:
                     problems.append(f"oncall/{case.name}: alert {t['alert_time']} outside window {start}..{end}")
         if len(lists) > 1:

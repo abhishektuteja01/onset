@@ -55,7 +55,7 @@ def write_cropped(src, dst, start, end):
 
 
 def build_views(cfg, cases):
-    """Write both views for `cases`; returns a DataFrame with one row per on-call alert."""
+    """Write both views for `cases`; returns a DataFrame with one row per case's on-call page."""
     task_dir = cfg["paths"]["agent_tasks"] / cfg["cases"]["dataset"]
     out_dir = cfg["paths"]["views"]
     w = cfg["window"]
@@ -65,14 +65,18 @@ def build_views(cfg, cases):
         t = json.loads((task_dir / "cases" / c / "task.json").read_text())
         vocab_s |= set(t["candidate_services"])
         vocab_i |= set(t["candidate_indicators"])
+    pages = {}  # the on-call page for each case, drawn once
+    for c in cases:
+        inject = json.loads((task_dir / "cases" / c / "task.json").read_text())["inject_time"]
+        pages[c] = alert_for(task_dir / "cases" / c, inject, rng, cfg)
     meta = []
     for mode in MODES:
         view = view_dir(cfg, mode)
         shutil.rmtree(view, ignore_errors=True)
         (view / "cases").mkdir(parents=True)
+        kept = []
         for c in cases:
             src, dst = task_dir / "cases" / c, view / "cases" / c
-            dst.mkdir()
             t = json.loads((src / "task.json").read_text())
             inject = t["inject_time"]
             # one candidate list for every case, so the list carries no hint (D-004)
@@ -81,19 +85,26 @@ def build_views(cfg, cases):
                 t.update(mode="oracle", pivot_time=inject, data_start=t["standard_window"]["start"],
                          data_end=t["standard_window"]["end"])
             else:
-                alert, text, source, file_end = alert_for(src, inject, rng, cfg)
-                alert = min(alert, file_end - w["min_tail_s"])
+                p = pages[c]
+                row = {"case_id": c, "alert_source": p["source"], "early_rule": p["early_rule"],
+                       "early_detector": p["early_detector"]}
+                if p["alert_time"] is None:  # monitoring never paged: no on-call case (D-005)
+                    meta.append(row)
+                    continue
+                alert = min(p["alert_time"], p["file_end"] - w["min_tail_s"])
                 start = alert - int(rng.uniform(*w["before_alert_s"]))
-                now = min(alert + int(rng.uniform(*w["after_alert_s"])), file_end)
-                t.update(mode="oncall", pivot_time=alert, alert_time=alert, alert_text=text,
+                now = min(alert + int(rng.uniform(*w["after_alert_s"])), p["file_end"])
+                t.update(mode="oncall", pivot_time=alert, alert_time=alert, alert_text=p["alert_text"],
                          data_start=start, data_end=now)
-                meta.append({"case_id": c, "alert_source": source, "delay_s": alert - inject,
-                             "now_minus_alert_s": now - alert, "window_s": now - start})
+                meta.append({**row, "delay_s": alert - inject, "now_minus_alert_s": now - alert,
+                             "window_s": now - start, "onset_in_window": start <= inject})
             for k in LEAKY_KEYS:
                 t.pop(k, None)
+            dst.mkdir()
             (dst / "task.json").write_text(json.dumps(t, indent=1))
             write_cropped(src, dst, t["data_start"], t["data_end"])
-        (view / "manifest.json").write_text(json.dumps({"dataset": task_dir.name, "mode": mode, "case_ids": cases}, indent=1))
+            kept.append(c)
+        (view / "manifest.json").write_text(json.dumps({"dataset": task_dir.name, "mode": mode, "case_ids": kept}, indent=1))
     meta = pd.DataFrame(meta)
     meta.to_csv(out_dir / f"oncall-{task_dir.name}.alerts.csv", index=False)
     return meta

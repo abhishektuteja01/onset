@@ -1,5 +1,6 @@
 """Leak checks on views: cropping, built-view audit, and the rule that answers stay in eval code."""
 
+import json
 import re
 from pathlib import Path
 
@@ -9,7 +10,7 @@ import pandas as pd
 from conftest import needs
 from onset import config
 from onset.env.audit import audit_views
-from onset.env.views import view_dir, write_cropped
+from onset.env.views import build_views, view_dir, write_cropped
 
 CFG = config.load()
 PKG = Path(__file__).resolve().parent.parent / "onset"
@@ -51,3 +52,26 @@ def test_only_eval_code_opens_the_answers():
         if any(f == a or a in f.parents for a in allowed):
             continue
         assert not re.search(r"answers", f.read_text()), f"{f.relative_to(PKG)} mentions answers"
+
+
+def test_no_page_means_no_oncall_case(tmp_path):
+    """A flat case where nothing fires gets no made-up page: it stays in oracle and leaves on-call."""
+    cfg = {**CFG, "paths": {**CFG["paths"], "agent_tasks": tmp_path / "tasks", "views": tmp_path / "views"},
+           "cases": {**CFG["cases"], "dataset": "ds"}}
+    case = tmp_path / "tasks" / "ds" / "cases" / "c1"
+    case.mkdir(parents=True)
+    T0 = 1_708_474_000
+    t = np.arange(T0, T0 + 1200, dtype=float)
+    flat = np.where(np.arange(1200) % 2 == 0, 99.0, 101.0)
+    pd.DataFrame({"time": t, "frontend_latency-90": flat, "cartservice_cpu": flat, "redis_cpu": flat}).to_csv(
+        case / "metrics.csv", index=False)
+    (case / "task.json").write_text(json.dumps({
+        "inject_time": T0 + 600, "standard_window": {"start": T0, "end": T0 + 1200},
+        "candidate_services": ["cartservice", "redis"], "candidate_indicators": ["cpu"]}))
+
+    meta = build_views(cfg, ["c1"])
+
+    assert meta.alert_source.tolist() == ["no_page"]
+    assert not (view_dir(cfg, "oncall") / "cases" / "c1").exists()
+    assert json.loads((view_dir(cfg, "oncall") / "manifest.json").read_text())["case_ids"] == []
+    assert (view_dir(cfg, "oracle") / "cases" / "c1").exists()

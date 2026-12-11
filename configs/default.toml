@@ -29,10 +29,13 @@ label = "frontend p90 latency"
 column = "frontend_error"
 label = "frontend error rate"
 
-# Page used when the user-facing rule never fires. Pilot version: random delay. Step 2 replaces it.
+# System-wide detector, used when the user-facing rule never fires (D-005). Names no service.
+# Reuses [alert] for baseline, evaluation grid, for_evals and group_wait. No page at all: case left out.
 [detector]
 text = "[FIRING] anomaly detector: unusual behaviour in the system"
-delay_s = [60, 240]
+threshold_sd = 3           # a metric breaches when its last-minute mean is more than 3 sd from baseline
+two_sided = true           # drops count too (a crashed or stalled service goes quiet)
+min_services = 2           # page only when at least this many services have a breaching metric
 
 # On-call telemetry window: [alert - before, alert + after], drawn uniformly per case.
 [window]

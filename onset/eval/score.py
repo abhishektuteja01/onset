@@ -34,19 +34,25 @@ def load_preds(run_dir, model):
 def score_runs(cfg):
     """One row per (mode, model, case). Run folders are named <mode>-<model>; anything else is skipped."""
     answers = load_answers(cfg)
-    rows = []
+    rows, gone = [], 0
     for d in sorted(cfg["paths"]["runs"].iterdir()):
         if not d.is_dir():
             continue
         mode, model = d.name.split("-", 1)
         for p in load_preds(d, model):
             ans = answers[p["case_id"]]
-            task = json.loads((view_dir(cfg, mode) / "cases" / p["case_id"] / "task.json").read_text())
+            task_file = view_dir(cfg, mode) / "cases" / p["case_id"] / "task.json"
+            if not task_file.exists():  # case not in the current view (e.g. no page); a stale run
+                gone += 1
+                continue
+            task = json.loads(task_file.read_text())
             usage = p.get("usage") or {}
             rows.append({"mode": mode, "model": model, "case": p["case_id"], "fault": ans["fault"],
                          **score_one(p, ans, task["candidate_services"]),
                          "calls": p.get("tool_calls", 0), "pivot_moves": p.get("pivot_moves", 0),
                          "cost": usage.get("cost_usd") or 0, "wall_s": usage.get("wall_time_s") or 0})
+    if gone:
+        print(f"skipped {gone} prediction(s) for cases not in the current views")
     return pd.DataFrame(rows)
 
 

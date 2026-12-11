@@ -1,4 +1,4 @@
-"""The one command: uv run onset <audit|views|run|run-qwen|qwen-check|score> [--config path]."""
+"""The one command: uv run onset <audit|views|run|run-qwen|qwen-check|score|shortcut> [--config path]."""
 
 import argparse
 import json
@@ -99,6 +99,19 @@ def cmd_score(cfg, a):
     print(by_fault.round(2).to_string())
 
 
+def cmd_shortcut(cfg, a):
+    from onset.eval.shortcut import agent_pivots, baro_pivots, summarize
+
+    baro, piv = baro_pivots(cfg), agent_pivots(cfg)
+    baro.to_csv(cfg["paths"]["runs"] / "shortcut_baro.csv", index=False)
+    piv.to_csv(cfg["paths"]["runs"] / "shortcut_pivots.csv", index=False)
+    a, b = summarize(baro, piv)
+    print("(a) BARO service AC@1 on the on-call view, by pivot:")
+    print(a.round(2).to_string())
+    print("\n(b) agent pivot moves vs true start and fixed guess (seconds):")
+    print(b.round(2).to_string() if len(b) else "no pivot moves in runs/")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="onset", description=__doc__)
     ap.add_argument("--config", help="settings file (default: configs/default.toml)")
@@ -114,10 +127,12 @@ def main(argv=None):
     q.add_argument("--modes", nargs="+")
     sub.add_parser("qwen-check", help="one tool-call request to the vLLM server: PASS or FAIL")
     sub.add_parser("score", help="grade every run, write runs/scores.csv")
+    sub.add_parser("shortcut", help="how much the alert delay gives away: BARO pivots and agent pivot moves")
     a = ap.parse_args(argv)
     cfg = config.load(a.config)
     {"audit": cmd_audit, "views": cmd_views, "run": cmd_run, "run-qwen": cmd_run_qwen,
-     "qwen-check": cmd_qwen_check, "score": cmd_score}[a.cmd](cfg, a)
+     "qwen-check": cmd_qwen_check, "score": cmd_score,
+     "shortcut": cmd_shortcut}[a.cmd](cfg, a)
 
 
 if __name__ == "__main__":

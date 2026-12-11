@@ -6,11 +6,12 @@ This file explains what the project is, how each part works, what we have measur
 
 ## Status and next step
 
-- **Done:** step 1. The pilot is now the `onset` package, with settings in `configs/default.toml`; it reproduces every phase 0 tool result and score (pilot code: `git checkout phase0`).
-- **Next:** step 2, the real detector page (section 8).
+- **Done:** step 2. The real detector pages 8 of the 9 quiet cases (2–7 min after the fault); `re2-ob-0011` gets no page and leaves the on-call view (19 cases). `onset shortcut` measures the alert-delay shortcut.
+- **Next:** step 3, two arms in one batch of Claude runs (section 8). The on-call views changed, so every on-call run in `runs/` is stale (rule 5).
 - **Open issues:**
-  - The fault sits 60–74% of the way through the on-call window in 19 of 20 cases (page 2–4 min after the fault), so agents may learn the delay instead of finding the start. Measured in steps 2 and 3.
-  - In `re2-ob-0021` the user-facing rule fired 660 s after the fault, so the on-call window starts 159 s after the fault and the agent never sees the onset. Decide in step 2 whether a window may miss the onset.
+  - The fault still sits about 63% of the way through most on-call windows. Pilot pivot moves (n=20 cases, 1 run each): Opus's last pivot was a median 35 s from the true start and 38 s from the fixed guess "alert − median delay", so these runs can't tell finding the start from using the delay; Sonnet never moved the pivot and Qwen only set it to the alert. Step 3's wide-delay arm settles it.
+  - BARO's score swings with small window changes (on-call service AC@1 on the user-felt cases went 6/11 → 3/11 after the rebuild), so a single BARO number on 20 cases says little.
+  - Early false alarms are skipped, not shown (D-005). Rebuild counted 2 early detector firings, both in one case. Real on-call shows them; try that later.
 
 ## Contents
 
@@ -136,13 +137,13 @@ RCAEval's `rcaeval-agent export` writes a blind copy of each case (telemetry plu
 |---|---|---|---|---|---|---|
 | Latency vs normal | 1.18x | 1.21x | 1.06x | 3.28x | 6.63x | 14.0x |
 
-For those quiet faults the user-facing rule often never fires. A system-wide anomaly detector pages instead: "[FIRING] anomaly detector: unusual behaviour in the system". It names no service, so it gives nothing away. Real tools send pages like this one. In the pilot its firing time was random (1 to 4 minutes after the fault). Phase 1 replaces that with a real detector whose firing time comes from the data (D-005). Results are always reported for the two groups apart: "users felt it" and "detector page".
+For those quiet faults the user-facing rule often never fires. A system-wide anomaly detector pages instead: "[FIRING] anomaly detector: unusual behaviour in the system". It names no service, so it gives nothing away. Real tools send pages like this one. It fires when at least two services each have a metric more than 3 sd from its first-5-minute normal for a minute. If it never fires either, the case has no page and is left out of on-call scoring (D-005). Results are always reported for the two groups apart: "users felt it" and "detector page".
 
 **Other rules the environment keeps:**
 
 - One candidate list for every case: the union of all cases' lists, so the list carries no hint.
 - An alert never fires in the last minute of the file, so the agent always has at least some data after the page.
-- An alert that would fire before the fault is a false alarm. The pilot skips these and takes the first firing after the fault (open question 5).
+- An alert that would fire before the fault is a false alarm. For now these are skipped and counted, and the first firing after the fault is used (open question 4).
 - The task file in each view has `inject_time` and `standard_window` removed.
 
 ### 4.3 The tool server (MCP)
@@ -226,7 +227,7 @@ On every pull request, CI (GitHub Actions) runs the checks that need no large da
 
 ## 5. One case, start to finish
 
-This is a real pilot case, `re2-ob-0011`.
+This is a real pilot case, `re2-ob-0011`. (The step 2 detector never fires on it, since only `checkoutservice` moves, so it now has no on-call page.)
 
 1. **The fault (hidden).** At 1708475361, a CPU hog started on `checkoutservice`.
 2. **The page.** Website latency barely moved, so the user-facing rule never fired. The detector paged 149 seconds after the fault: "[FIRING] anomaly detector: unusual behaviour in the system".
@@ -473,11 +474,10 @@ Runs resume: a case that already has a `prediction.json` is skipped.
 ## 13. Open questions
 
 1. **Train/test split.** Leaning toward holding out one whole system (Train Ticket) as the test, which also breaks the 5-service pattern. Train Ticket is much larger and may be too hard for a 4B model, so we decide with phase 1 numbers.
-2. **The detector page.** Which signal, which threshold, and how to keep it from naming a service through its timing.
-3. **Reward weights** and the tool-call budget.
-4. **RE1 and RE3.** RE1 (375 metrics-only cases) could add training volume. RE3 (code-level faults) could be a harder stretch test.
-5. **False alarms before the fault.** The pilot skips them. Real on-call gets them. Keep skipping, or show them as extra pages?
-6. **Waiting for data.** Should the agent be able to wait for more telemetry after the page? That would make the task longer-horizon.
+2. **Reward weights** and the tool-call budget.
+3. **RE1 and RE3.** RE1 (375 metrics-only cases) could add training volume. RE3 (code-level faults) could be a harder stretch test.
+4. **False alarms before the fault.** Skipped and counted for now. Real on-call gets them; show them as extra pages later?
+5. **Waiting for data.** Should the agent be able to wait for more telemetry after the page? That would make the task longer-horizon.
 
 ## 14. Related work
 

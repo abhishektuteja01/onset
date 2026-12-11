@@ -37,10 +37,10 @@ Each entry gives:
 - Instead of: RCAEval's per-case lists.
 
 ## D-005: Alerts come from a user-facing rule, else a detector that names no service
-- 2026-11-24 · accepted (detector to build in step 2)
-- Decision: a Prometheus-style rule on frontend p90 latency and error rate pages first. When that rule never fires, a system-wide anomaly detector pages without naming a service, at a time taken from the data. Results are reported separately for the two kinds of page.
-- Why: cpu, disk and socket faults raise frontend latency only 1.06–1.21x, so users feel nothing, and the pilot's fallback page fired after a random delay.
-- Instead of: per-service resource alerts (they name the answer), or dropping the quiet faults (that loses half the fault types).
+- 2026-11-24 · accepted; detector built 2026-12-10
+- Decision: a Prometheus-style rule on frontend p90 latency and error rate pages first. When that rule never fires, a system-wide detector pages without naming a service: it fires when at least 2 services each have a metric more than 3 sd (either way) from its first-5-minute baseline, on 2 checks a minute apart. If neither fires, the case has no page and is left out of on-call scoring, with the count reported. Firings before the fault are skipped but counted. A late page that leaves the fault start outside the window is kept and tagged `onset_in_window`. Results are reported separately for the two kinds of page.
+- Why: cpu, disk and socket faults raise frontend latency only 1.06–1.21x, so users feel nothing. Counting services, not metrics, stops one service's cpu, mem and socket from paging alone. Mean and sd match the user-facing rule and share nothing with BARO's scoring. Settings are fixed by principle, never tuned on these cases. Any fix that uses the true start to shape the page or window would leak it.
+- Instead of: per-service resource alerts (they name the answer), dropping the quiet faults (loses half the fault types), a random-delay fallback page (pilot), counting metrics (A), robust median/IQR stats (same as BARO), or a learned detector (needs tuning data).
 - Evidence: PROJECT.md section 7.
 
 ## D-006: Claude runs through `claude -p` with a clean setup
