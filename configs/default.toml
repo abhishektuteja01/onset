@@ -82,6 +82,7 @@ timeout_s = 900
 [local]
 api_base = "http://localhost:8000/v1"
 max_steps = 20
+submit_retries = 2          # extra forced turns after a rejected final submit (a typo rejects the whole list)
 max_model_len = 32768
 workers = 4
 vllm = "https://github.com/vllm-project/vllm/releases/download/v0.24.0/vllm-0.24.0+cu129-cp38-abi3-manylinux_2_28_x86_64.whl"
@@ -97,6 +98,7 @@ sampling = { temperature = 0.7, top_p = 0.8, top_k = 20 }
 [[local.models]]
 name = "qwen35-4b"
 hf = "Qwen/Qwen3.5-4B"
+serve_args = "--language-model-only --gdn-prefill-backend triton"  # text only (the vision path fails to start); no FlashInfer JIT
 tool_parser = "qwen3_coder"
 reasoning_parser = "qwen3"
 sampling = { temperature = 0.7, top_p = 0.8, top_k = 20, presence_penalty = 1.5 }
@@ -105,6 +107,7 @@ think_sampling = { temperature = 1.0, top_p = 0.95, top_k = 20, presence_penalty
 [[local.models]]
 name = "qwen35-9b"
 hf = "Qwen/Qwen3.5-9B"
+serve_args = "--language-model-only --gdn-prefill-backend triton"
 tool_parser = "qwen3_coder"
 reasoning_parser = "qwen3"
 sampling = { temperature = 0.7, top_p = 0.8, top_k = 20, presence_penalty = 1.5 }
@@ -113,6 +116,7 @@ think_sampling = { temperature = 1.0, top_p = 0.95, top_k = 20, presence_penalty
 [[local.models]]
 name = "gemma4-e4b"
 hf = "google/gemma-4-E4B-it"
+serve_args = "--language-model-only"
 tool_parser = "gemma4"                 # to confirm on the first Gemma job
 reasoning_parser = "gemma4"
 sampling = { temperature = 1.0, top_p = 0.95, top_k = 64 }

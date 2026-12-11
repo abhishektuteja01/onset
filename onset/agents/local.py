@@ -1,5 +1,5 @@
-"""Run a local model (vLLM, OpenAI-compatible) with RCAEval's reference tool loop,
-swapped onto the on-call toolkit, tools and prompt. Models and their settings live in [local].
+"""Run a local model (vLLM, OpenAI-compatible) through onset's tool loop (agents/loop.py) on the
+on-call toolkit, tools and prompt. Models and their settings live in [local].
 
 On the laptop, through a tunnel: ssh -f -N -L 8000:<node>:8000 explorer
 On a GPU node: cluster/run_local.sbatch serves the model and runs this loop next to it.
@@ -10,16 +10,12 @@ import json
 from concurrent.futures import ProcessPoolExecutor
 
 import litellm
-from RCAEval.agent import react
 
-from onset.agents import prompts
+from onset.agents import loop
 from onset.tools import toolkit
 from onset.tools.mcp_server import record_call
 
-react.CaseToolkit = toolkit.OnCallToolkit
-react.TOOL_SPECS = [{"type": "function", "function": t} for t in toolkit.TOOLS]
-react.system_prompt = lambda version=None: prompts.SYSTEM
-react.case_prompt = prompts.case_prompt
+TOOL_SPECS = [{"type": "function", "function": t} for t in toolkit.TOOLS]
 
 
 def model_cfg(local, name):
@@ -36,7 +32,7 @@ def model_cfg(local, name):
 def completion_fn(local, m, think):
     """litellm.completion bound to the server, the model card's sampling and the thinking switch."""
     s = dict(m["think_sampling"] if think else m["sampling"])
-    s.pop("temperature")  # react passes temperature itself
+    s.pop("temperature")  # the loop passes temperature itself
     extra = {"chat_template_kwargs": {"enable_thinking": think}}
     if "top_k" in s:
         extra["top_k"] = s.pop("top_k")
@@ -75,21 +71,17 @@ def recording_toolkit(rec):
 
 
 def run_case(mode, case_dir, rec, local, name):
-    """Investigate one case into folder rec; returns the prediction, or None if it already ran (resume).
-
-    Runs in its own process: react.CaseToolkit is module-global, so threads would share it.
-    """
+    """Investigate one case into folder rec; returns the prediction, or None if it already ran (resume)."""
     if (rec / "prediction.json").exists():
         return None
     m, think = model_cfg(local, name)
     rec.mkdir(parents=True, exist_ok=True)
     for f in ("calls.jsonl", "results.jsonl", "submission.json"):  # a rerun starts clean
         (rec / f).unlink(missing_ok=True)
-    react.CaseToolkit = recording_toolkit(rec)
     try:
-        pred, records = react.run_case(str(case_dir), f"openai/{m['hf']}", max_steps=local["max_steps"],
-                                       temperature=temperature(m, think), completion=completion_fn(local, m, think),
-                                       cost=lambda r: 0.0)
+        pred, records = loop.run_case(str(case_dir), f"openai/{m['hf']}", recording_toolkit(rec), TOOL_SPECS,
+                                      completion_fn(local, m, think), local["max_steps"], temperature(m, think),
+                                      local["submit_retries"])
         stop = pred["stop_reason"]
     except Exception as e:  # context overflow or a server error ends the case as a miss
         pred, records, stop = {"ranks": [], "usage": {}}, [], f"error: {type(e).__name__}: {str(e)[:200]}"
