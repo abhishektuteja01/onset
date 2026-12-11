@@ -6,14 +6,16 @@ This file explains what the project is, how each part works, what we have measur
 
 ## Status and next step
 
-- **Done:** step 6. Evidence check v1 (D-013) agrees with a blind hand check on 9 of 10 runs; `onset score` rebuilds `runs/onset.duckdb` (`runs`, `calls`). Pilot runs: 142 of 145 correct Claude answers are supported.
-- **Next:** step 7, the small-model bake-off on dev cases.
+- **Done:** step 7. Bake-off on dev picked Qwen3.5-9B, thinking off (D-008, section 7.3).
+- **Next:** step 8, every agent on the test split.
 - **Open issues:**
   - Sonnet stops early: 4–7 calls, never checks suspects in 12 of 20 oracle cases, and ranks the `redis_diskio` decoy first in 11. Fix in step 9 with a change that helps every model.
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - Early false alarms are skipped, not shown (D-005). Rebuild counted 2 early detector firings, both in one case. Real on-call shows them; try that later.
   - RE2-TT's raw `logs.csv` and `traces.csv` (20 GB unpacked) live only in `data/RE2/RE2-TT.zip`; `search_logs` and `trace_summary` return nothing on it until the needed windows are unpacked. TT is all test, so fix before step 8.
   - Evidence check v2: count callers' spans to the root (a delay shows there, not on the root's own spans), and set a minimum request count for trace rows (some p90s rest on 19 requests).
+  - Step 8: decide whether a MoE model (Qwen3.5-35B-A3B or Gemma 4 26B-A4B) joins as an untrained baseline.
+  - qwen3-4b overflows 64k context in 2 of 171 on-call runs, ending in an error, not a forced submit.
   - Step 8 on 150 test cases with three arms and three runs is too much Claude usage; cut arms or runs for Claude there.
   - Sonnet and Qwen on-call runs are stale (moved to `runs_stale/step2/`); re-run them in step 8.
 
@@ -45,7 +47,7 @@ Onset does four things:
 
 1. **A fair test.** It turns a public benchmark, RCAEval, into "on-call mode". The agent gets an alert from a realistic monitoring rule and a slice of telemetry around it, but not the fault start.
 2. **A strict grade.** An answer counts as correct when it names the right service. It counts as *supported* only when the agent actually looked at that service's own evidence before answering.
-3. **A small model that learns the job.** We train a small open model (Qwen3-4B for now; step 7 picks the final one) in the same environment. It first copies good investigations, then improves with reinforcement learning. The question is how close a cheap local model can get to frontier models.
+3. **A small model that learns the job.** We train a small open model (Qwen3.5-9B, picked in step 7) in the same environment. It first copies good investigations, then improves with reinforcement learning. The question is how close a cheap local model can get to frontier models.
 4. **A working app.** The trained agent ships as an on-call app with tracing, and every change has to pass an eval gate in CI.
 
 ## 2. What on-call looks like
@@ -91,7 +93,7 @@ So every agent tested on the published setup knows when to look. With the start 
                     search_logs, trace_summary, call_graph, submit
         │
         ▼
- Agent: Claude, Qwen3-4B, later the LangGraph app ──► ranked root causes
+ Agent: Claude, Qwen3.5-9B, later the LangGraph app ──► ranked root causes
         │
         ▼
  Scorer (the only part that reads the answer) + evidence check
@@ -177,8 +179,8 @@ The server builds on RCAEval's tools and is not new in itself. What Onset adds i
 | No-telemetry prior (phase 2) | guesses from the candidate list alone | measures how much the "only 5 services" pattern gives away |
 | RCAEval reference agent (phase 2) | the benchmark's own simple tool loop (ReAct) | the published agent baseline |
 | Claude Haiku 5.5, Sonnet 5.5, Opus 5.5 | frontier models through `claude -p` | Opus is the ceiling; Haiku is the cheap frontier option |
-| Qwen3-4B-Instruct-2507, base | open model on vLLM | the starting point for training |
-| Qwen3-4B, trained (phase 3) | SFT, then GRPO | the model we build |
+| Qwen3.5-9B, base | open model on vLLM, thinking off | the starting point for training |
+| Qwen3.5-9B, trained (phase 3) | SFT, then GRPO | the model we build |
 
 **How Claude runs without outside help.** Each case is its own `claude -p` process in an empty temp folder:
 
@@ -205,7 +207,7 @@ It agreed with a blind hand check on 9 of 10 pilot runs.
 
 The goal is close to Haiku-level quality from a model that runs on one GPU at a small cost per case.
 
-**Step 1: supervised fine-tuning (SFT).** Opus and Haiku investigate training cases only. We keep the runs that are both correct and supported, and fine-tune Qwen3-4B with LoRA to imitate them. This teaches the routine and the tool-call format. Without it, reinforcement learning starts from too many broken runs.
+**Step 1: supervised fine-tuning (SFT).** Opus and Haiku investigate training cases only. We keep the runs that are both correct and supported, and fine-tune Qwen3.5-9B with LoRA to imitate them. This teaches the routine and the tool-call format. Without it, reinforcement learning starts from too many broken runs.
 
 **Step 2: reinforcement learning (GRPO).** For each training case, the model runs a group of investigations, for example 8. Each run gets a reward, and the model is pushed toward the runs that scored above their group's average. vLLM generates the runs, and TRL's GRPO trainer runs the tools through its environment hook (`environment_factory`).
 
@@ -331,6 +333,23 @@ Same 18 RE2-OB cases in every column (`re2-ob-0021` dropped: its start falls out
 - RE2-TT's log and trace checks ran from the zip with a one-off script; its logs and traces also put the fault at the middle (median 0.50).
 - Each system faults a different 5 services, so the "only 5 services" guess does not carry from one system to another.
 
+### 7.3 Step 7: small-model bake-off
+
+Dev split only. On-call: 57 cases (3 have no page), 3 runs; oracle: 60 cases, 3 runs; thinking rows 1 run. Service AC@1. vLLM 0.32 on one H200 each, about 2.5 GPU-hours in all, no Claude usage.
+
+| Model | On-call AC@1 | AC@1 per run | On-call AC@3 | Oracle AC@1 | Correct answers supported | Sec/run |
+|---|---|---|---|---|---|---|
+| Qwen3.5-9B | 0.50 | 0.51 / 0.49 / 0.51 | 0.73 | 0.71 | 100% | 32 |
+| Qwen3-4B-Instruct-2507 | 0.43 | 0.40 / 0.47 / 0.40 | 0.50 | 0.48 | 81% | 5 |
+| Gemma 4 E4B | 0.37 | 0.40 / 0.40 / 0.30 | 0.52 | 0.49 | 84% | 9 |
+| Qwen3.5-4B (1 run) | 0.35 | – | 0.58 | – | 100% | 23 |
+| Qwen3.5-9B, thinking (1 run) | 0.54 | – | 0.70 | – | 100% | 43 |
+
+- **On-call AC@1 alone doesn't separate 9B from Qwen3-4B** (paired gap +0.08, 95% CI −0.05 to +0.21). Finding the start is hard for every small model.
+- **9B reasons better once it looks in the right place:** AC@3 +0.23 [+0.14, +0.32], oracle AC@1 +0.23 [+0.08, +0.38], and every correct answer is backed by data.
+- **Thinking barely helps** (+0.04 [−0.05, +0.14]) for 1.4× the time; Gemma's thinking hurt on 20 cases.
+- "No answer" is rare (5 of 1,227 runs). The one read closely named the right area but used all 3 submits on names not in the candidate list (`frontendservice_latency`).
+
 ## 8. Build plan
 
 About three weeks of focused work, in 16 steps. Each step lists what it teaches and the decision it needs, with Claude's pick. Each phase ends with something that runs and can be shown. Phase 3 is the most likely to run long.
@@ -376,10 +395,9 @@ Leak audit, oracle and on-call views, the MCP server, and Claude and Qwen runs o
 
 ### Phase 2: measure everyone (about 3 days)
 
-7. **Pick the small model with a bake-off.** Run 4 untrained candidates on about 20 dev cases (never the test split), oracle and on-call, with the same tools and scoring: Qwen3-4B-Instruct-2507 (the pilot model), Qwen3.5-4B, Qwen3.5-9B and Gemma 4 E4B. GPU time only, no Claude usage.
+7. **Pick the small model with a bake-off (done, D-008).** Run 4 untrained candidates on the 60 dev cases (never the test split), oracle and on-call, with the same tools and scoring: Qwen3-4B-Instruct-2507 (the pilot model), Qwen3.5-4B, Qwen3.5-9B and Gemma 4 E4B. GPU time only, no Claude usage.
    - Learn: choosing a model on your own task, not on public leaderboards, and why picking on test cases inflates the final score.
    - Decide: which model to train (D-008), weighing score against GPU cost per case and room for GRPO on one H200; and whether a larger MoE model (Qwen3.5-35B-A3B or Gemma 4 26B-A4B) joins step 8 as an untrained baseline. *Pick: the best dense model that leaves room for GRPO; add the MoE as a baseline only.*
-   - Check first: Qwen3.5 needs vLLM 0.17 or later, and Explorer's CUDA 12.8 driver has only run 0.13 so far (section 11).
 8. **Run every agent on the test split.** That means BARO, the no-telemetry prior, the RCAEval reference agent, Haiku, Sonnet, Opus, the picked base model, and the MoE baseline if step 7 adds it: three arms, three runs each, recording cost, time and tokens.
    - Learn: evals, confidence intervals, and trade-offs between cost and speed.
    - Decide: which models, and how many runs. More runs give surer numbers but use more of the Claude subscription. *Pick: all of the above, three runs.*

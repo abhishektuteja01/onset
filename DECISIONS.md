@@ -56,11 +56,11 @@ Each entry gives:
 - Why: they show how much plain statistics, guessing from the 5-service pattern, and a simple tool loop already score.
 - Instead of: comparing only against other LLMs.
 
-## D-008: The small model is Qwen3-4B-Instruct-2507 with LoRA
-- 2026-11-23 · planned (re-decided by the step 7 bake-off)
-- Decision: train Qwen3-4B-Instruct-2507 with LoRA adapters.
-- Why: it fits on one H200 for GRPO with vLLM rollouts, it can call tools without extra training, and its pilot scores (0.80 oracle, 0.60 on-call) leave room to improve.
-- Instead of: 7–8B models (slower RL on one GPU), or full fine-tuning.
+## D-008: The small model is Qwen3.5-9B, thinking off, with LoRA
+- 2026-12-11 · accepted (step 7 bake-off)
+- Decision: train Qwen3.5-9B with LoRA adapters, thinking off. Picked on dev cases only, all 4 candidates served the same way (vLLM 0.32, 64k context, each model card's sampling, our own tool loop with 2 retries after a rejected final submit).
+- Why: on 57 on-call dev cases × 3 runs it scores 0.50 AC@1 vs 0.43 for Qwen3-4B-Instruct-2507 (paired gap +0.08, 95% CI −0.05 to +0.21, so within the margin), but it is clearly ahead where training needs it: AC@3 0.73 vs 0.50 (+0.23 [+0.14, +0.32]), oracle AC@1 0.71 vs 0.48, and 100% of its correct answers are supported vs 81%. GRPO learns only from answers the model sometimes reaches, and the evidence-gated reward pays only for supported ones. Gemma 4 E4B (0.37, −0.14 vs 9B) and Qwen3.5-4B (0.35, 1 run) are clearly behind. Thinking on added +0.04 [−0.05, +0.14] for 1.4× the time.
+- Instead of: Qwen3-4B, which the "smaller model within the margin wins" rule picked on on-call AC@1 alone; the cost is about 6× more GPU time per run (32 s vs 5 s), so RL is slower.
 
 ## D-009: Training is SFT first, then GRPO with an evidence-gated reward
 - 2026-11-23 · planned
