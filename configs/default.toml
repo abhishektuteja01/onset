@@ -83,10 +83,10 @@ timeout_s = 900
 api_base = "http://localhost:8000/v1"
 max_steps = 20
 submit_retries = 2          # extra forced turns after a rejected final submit (a typo rejects the whole list)
-max_model_len = 32768
+max_model_len = 65536       # thorough models pass 32k in 30+ calls; same limit for every model
 workers = 4
-vllm = "https://github.com/vllm-project/vllm/releases/download/v0.24.0/vllm-0.24.0+cu129-cp38-abi3-manylinux_2_28_x86_64.whl"
-torch_backend = "cu129"   # CUDA 12.9 build; runs on Explorer's 12.8 driver (checked in job 12591349)
+vllm = "https://github.com/vllm-project/vllm/releases/download/v0.32.0/vllm-0.32.0+cu129-cp38-abi3-manylinux_2_28_x86_64.whl"  # 0.24 cannot load Gemma 4
+torch_backend = "cu129"   # CUDA 12.9 build; runs on Explorer's 12.8 driver
 
 [[local.models]]
 name = "qwen3-4b"                      # run folder name: <mode>-qwen3-4b

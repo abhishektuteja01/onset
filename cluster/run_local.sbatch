@@ -32,21 +32,24 @@ mkdir -p $HOME/onset_jobs
 $UV venv -q --python 3.12 $ENV
 $UV pip install -q --python $ENV/bin/python "$VLLM_SPEC" --torch-backend=$TORCH_BACKEND || { echo "INSTALL_FAILED"; exit 1; }
 export PATH=$ENV/bin:$PATH  # vLLM compiles kernels at start and calls ninja from the venv
+# a free port of its own: two jobs can share a node, and a fixed port sends one job's requests to the other's model
+PORT=$($ENV/bin/python -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+API=http://localhost:$PORT/v1
 REASON=(); [ -n "$REASONING_PARSER" ] && REASON=(--reasoning-parser "$REASONING_PARSER")
-$ENV/bin/vllm serve "$MODEL" --port 8000 --host 127.0.0.1 --max-model-len "$MAX_LEN" \
+$ENV/bin/vllm serve "$MODEL" --port $PORT --host 127.0.0.1 --max-model-len "$MAX_LEN" \
   --enable-auto-tool-choice --tool-call-parser "$PARSER" "${REASON[@]}" \
   --gpu-memory-utilization 0.85 $SERVE_ARGS > $LOG 2>&1 &
 SERVER=$!
 for i in $(seq 1 120); do
-  curl -sf --noproxy "*" localhost:8000/v1/models >/dev/null && { date +"READY %T"; break; }
+  curl -sf --noproxy "*" $API/models >/dev/null && { date +"READY %T port=$PORT"; break; }
   kill -0 $SERVER 2>/dev/null || break
   sleep 10
 done
-curl -sf --noproxy "*" localhost:8000/v1/models >/dev/null || { echo "NOT_READY"; tail -40 $LOG; exit 1; }
+curl -sf --noproxy "*" $API/models >/dev/null || { echo "NOT_READY"; grep -E "Error:" $LOG | tail -5; tail -20 $LOG; exit 1; }
 export no_proxy="*" NO_PROXY="*"  # the cluster proxy catches localhost
 export LITELLM_LOCAL_MODEL_COST_MAP=True  # no price-list fetch from GitHub
-$UV run onset local-check --model "$NAME" || { tail -40 $LOG; kill $SERVER; exit 1; }
-$UV run onset run-local --model "$NAME" "$@"
+$UV run onset local-check --model "$NAME" --api-base $API || { tail -40 $LOG; kill $SERVER; exit 1; }
+$UV run onset run-local --model "$NAME" --api-base $API "$@"
 STATUS=$?
 kill $SERVER
 date +"DONE %T status=$STATUS"

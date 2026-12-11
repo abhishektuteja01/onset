@@ -104,7 +104,7 @@ def cmd_run_local(cfg, a):
     from onset.agents.local import model_cfg, run_all
     from onset.env.views import view_dir
 
-    local = cfg["local"]
+    local = {**cfg["local"], "api_base": a.api_base or cfg["local"]["api_base"]}
     model_cfg(local, a.model)  # fail fast on an unknown name
     jobs = []
     for ds, c, _ in split_sets(cfg, a.split, a.dataset and [a.dataset]):
@@ -134,7 +134,7 @@ def cmd_serve_env(cfg, a):
 def cmd_local_check(cfg, a):
     from onset.agents.local import check
 
-    ok, detail = check(cfg["local"], a.model)
+    ok, detail = check({**cfg["local"], "api_base": a.api_base or cfg["local"]["api_base"]}, a.model)
     print(("PASS" if ok else "FAIL") + ": " + detail)
     if not ok:
         raise SystemExit(1)
@@ -194,10 +194,13 @@ def main(argv=None):
     q.add_argument("--runs", type=int, default=1, help="repeats per case")
     q.add_argument("--limit", type=int, help="first N cases per system and mode (smoke test)")
     q.add_argument("--workers", type=int)
+    q.add_argument("--api-base", help="vLLM server address (default: [local] api_base)")
     for name, h in (("local-check", "one tool-call request to the vLLM server: PASS or FAIL"),
                     ("serve-env", "print the vLLM serving settings for a model, for cluster/run_local.sbatch")):
         sp = sub.add_parser(name, help=h)
         sp.add_argument("--model", required=True)
+        if name == "local-check":
+            sp.add_argument("--api-base", help="vLLM server address (default: [local] api_base)")
     sub.add_parser("score", help="grade every run, rebuild the runs/onset.duckdb results store")
     sub.add_parser("shortcut", help="how much the alert delay gives away: BARO pivots and agent pivot moves")
     a = ap.parse_args(argv)
