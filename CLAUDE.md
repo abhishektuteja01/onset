@@ -68,6 +68,7 @@ uv run pytest                       # tests; data-dependent ones skip without vi
 
 - `claude -p` agent runs must keep `--setting-sources ""`, or the user's global CLAUDE.md leaks into the agent. `--bare` needs `ANTHROPIC_API_KEY`, which is not set.
 - `CaseToolkit.__init__` reads `task["inject_time"]`, which the views drop. `OnCallToolkit` sets itself up and must not call `super().__init__`.
+- `data/`, `agent_tasks/` and `views/` are links to `/Volumes/General/onset-data/` on the external drive (the laptop disk is too small). Plug the drive in before any command; hard links only work within one drive, so keep all three there.
 - `rcaeval-agent export --data-root X` turns the download off. Leave it out on a first export.
 - Claude runs use the subscription. Full eval runs use up its limits, so run them on purpose, not as quick checks.
 - Explorer (cluster): read `HPC.md` before any GPU work. Transfers go through the xfer node, big files through Open OnDemand; no heavy work on the login node; `/scratch` is purged monthly, so pull runs right away; IdleBot cancels a GPU job idle for 1 h.

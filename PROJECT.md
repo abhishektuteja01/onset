@@ -12,7 +12,6 @@ This file explains what the project is, how each part works, what we have measur
   - Sonnet stops early: 4–7 calls, never checks suspects in 12 of 20 oracle cases, and ranks the `redis_diskio` decoy first in 11. Fix in step 9 with a change that helps every model.
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - Early false alarms are skipped, not shown (D-005). Rebuild counted 2 early detector firings, both in one case. Real on-call shows them; try that later.
-  - RE2-TT's raw `logs.csv` and `traces.csv` (20 GB unpacked) live only in `data/RE2/RE2-TT.zip`; `search_logs` and `trace_summary` return nothing on it until the needed windows are unpacked. TT is all test, so fix before step 8.
   - Evidence check v2: count callers' spans to the root (a delay shows there, not on the root's own spans), and set a minimum request count for trace rows (some p90s rest on 19 requests).
   - Step 8: decide whether a MoE model (Qwen3.5-35B-A3B or Gemma 4 26B-A4B) joins as an untrained baseline.
   - qwen3-4b overflows 64k context in 2 of 171 on-call runs, ending in an error, not a forced submit.
