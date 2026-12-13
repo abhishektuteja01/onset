@@ -6,17 +6,16 @@ This file explains what the project is, how each part works, what we have measur
 
 ## Status and next step
 
-- **Done:** step 7. Bake-off on dev picked Qwen3.5-9B, thinking off (D-008, section 7.3).
-- **Next:** step 8, every agent on the test split. Test views built and audited for all three systems; Claude on-call quarter 1 of 4 done (n=39, 1 run). Batches: `onset run --split test --batch K/4`.
+- **Done:** step 8, Claude part: Opus, Haiku, Sonnet, BARO and the prior on the test split, all three arms (section 7.4).
+- **Next:** step 8, local part, once the GPUs are back (Wed 16 Dec): check and unpack `~/views-test.tar.gz` in a `short` job (hashes in the local `views-test*.sha256` files), then Qwen3.5-9B, the MoE baselines (proposed: gpt-oss-120b and Qwen3.5-35B-A3B, on-call only) and RCAEval's reference agent.
 - **Open issues:**
   - Sonnet stops early: 4–7 calls, never checks suspects in 12 of 20 oracle cases, and ranks the `redis_diskio` decoy first in 11. Fix in step 9 with a change that helps every model.
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - Early false alarms are skipped, not shown (D-005). On OB the rebuild counted 2 early detector firings; on TT test the detector fired before the fault in 76 of 90 cases (68 services). Real on-call shows them; try that later.
   - Evidence check v2: count callers' spans to the root (a delay shows there, not on the root's own spans), and set a minimum request count for trace rows (some p90s rest on 19 requests).
-  - GPUs are down until Wed 16 Dec: Qwen3.5-9B, the MoE baselines (proposed: gpt-oss-120b and Qwen3.5-35B-A3B, on-call only) and RCAEval's reference agent wait for them.
+  - A Claude run that fails (usage limit, lost internet) still writes `prediction.json`, so a restart skips it and it scores as wrong. Step 8 deleted and re-ran 151 such runs by hand; fix `onset/agents/claude.py` before the next big batch.
   - qwen3-4b overflows 64k context in 2 of 171 on-call runs, ending in an error, not a forced submit.
-  - Claude plan for step 8: on-call 3 runs, oracle and wide delay 1 run each, in quarter batches with a usage check between them.
-  - Sonnet and Qwen on-call runs are stale (moved to `runs_stale/step2/`); re-run them in step 8.
+  - Qwen on-call runs are stale (moved to `runs_stale/step2/`); re-run them in step 8.
 
 ## Contents
 
@@ -348,6 +347,27 @@ Dev split only. On-call: 57 cases (3 have no page), 3 runs; oracle: 60 cases, 3 
 - **9B reasons better once it looks in the right place:** AC@3 +0.23 [+0.14, +0.32], oracle AC@1 +0.23 [+0.08, +0.38], and every correct answer is backed by data.
 - **Thinking barely helps** (+0.04 [−0.05, +0.14]) for 1.4× the time; Gemma's thinking hurt on 20 cases.
 - "No answer" is rare (5 of 1,227 runs). The one read closely named the right area but used all 3 submits on names not in the candidate list (`frontendservice_latency`).
+
+### 7.4 Step 8: Claude and the baselines on the test split
+
+Test split: 150 cases (30 OB, 30 SS, 90 TT); 147 have a page, so on-call and wide delay use 147. On-call 3 runs per model, oracle and wide delay 1 run. Service AC@1; 95% CI by bootstrap over cases. 2,214 Claude runs, $143 API-equivalent (Opus $108, Sonnet $31, Haiku $5). 3 runs never called `submit` and count as wrong.
+
+| Model | Oracle | On-call (3 runs) | On-call per run | Wide delay | On-call AC@3 | Calls | $/on-call run |
+|---|---|---|---|---|---|---|---|
+| Opus 5.5 | 0.99 | 0.83 [0.77, 0.88] | 0.84 / 0.83 / 0.81 | 0.78 | 0.87 | 11.7 | 0.151 |
+| Haiku 5.5 | 0.97 | 0.72 [0.65, 0.78] | 0.74 / 0.71 / 0.69 | 0.65 | 0.78 | 20.6 | 0.007 |
+| Sonnet 5.5 | 0.74 | 0.45 [0.37, 0.52] | 0.46 / 0.46 / 0.43 | 0.39 | 0.57 | 6.5 | 0.042 |
+| BARO | 0.61 | 0.32 [0.24, 0.39] | – | 0.25 | 0.46 | – | – |
+| No-telemetry prior | – | 0.08 [0.04, 0.13] | – | – | 0.24 | – | – |
+
+On-call by system: Opus 0.85 / 0.92 / 0.79 (OB / SS / TT), Haiku 0.75 / 0.56 / 0.76, Sonnet 0.38 / 0.34 / 0.50, BARO 0.29 / 0.28 / 0.34, prior 0.21 / 0.14 / 0.02.
+
+- **Hiding the start costs every agent, least for the strongest.** Paired, run 1: oracle → on-call is −0.14 [−0.20, −0.08] for Opus, −0.22 [−0.29, −0.16] Haiku, −0.29 [−0.39, −0.20] Sonnet, −0.30 [−0.39, −0.20] BARO.
+- **A later page likely costs a little more** (on-call → wide delay −0.07 to −0.10 for every agent), but no interval clearly excludes zero.
+- **The order is clear on-call** (paired, 3 runs): Opus − Haiku +0.11 [+0.06, +0.16], Haiku − Sonnet +0.27 [+0.20, +0.34], Sonnet − BARO +0.13 [+0.08, +0.18], BARO − prior +0.24 [+0.16, +0.33].
+- **The 5-service pattern does not carry to TT:** the prior gets 0.21 / 0.14 on OB / SS from train counts and 0.02 on TT; Opus and Haiku hold up on TT.
+- **A user-facing page fools shallow agents:** run 1 on-call, BARO 0.58 with a detector page vs 0.12 with a user-facing one, Sonnet 0.67 vs 0.29; Opus (0.88 vs 0.82) and Haiku (0.78 vs 0.71) barely change.
+- **Sonnet stays lazy:** 6.5 calls per case, and half its correct on-call answers skip the root's own data. Opus and Haiku back every correct answer. The evidence check is hand-checked on OB only so far (rule 6), so the "backed" share on TT is provisional.
 
 ## 8. Build plan
 
