@@ -22,9 +22,12 @@ def score_one(pred, answer, services):
             "submitted": int(bool(pred["ranks"]))}
 
 
+NO_RECORDS = ("baro", "prior")  # baselines with no tool records: one preds.jsonl, no evidence check
+
+
 def load_preds(run_dir, model):
     """[(prediction, folder with its tool records, repeat)]. Repeats live in r<k>/ folders; older runs have none."""
-    if model == "baro":
+    if model in NO_RECORDS:
         return [(json.loads(l), None, 1) for l in open(run_dir / "preds.jsonl")]
     out = []
     for f in sorted(run_dir.rglob("prediction.json")):
@@ -92,7 +95,7 @@ def score_scope(cfg, set_name, split):
             rows.append({**key, "split": split.get(p["case_id"]), "fault": ans["fault"],
                          "page": page.get(p["case_id"]), "in_ablation": p["case_id"] in common,
                          **score_one(p, ans, svcs),
-                         **({} if model == "baro" else check(records, ans["service"], svcs, ev)),
+                         **({} if model in NO_RECORDS else check(records, ans["service"], svcs, ev)),
                          "stop": p.get("stop"), "calls": p.get("tool_calls", 0), "pivot_moves": p.get("pivot_moves", 0),
                          "cost": usage.get("cost_usd") or 0, "wall_s": usage.get("wall_time_s") or 0,
                          "input_tokens": usage.get("input_tokens"), "output_tokens": usage.get("output_tokens")})

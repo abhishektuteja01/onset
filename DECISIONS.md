@@ -53,7 +53,7 @@ Each entry gives:
 ## D-007: Baselines are BARO, a no-telemetry prior and RCAEval's reference agent
 - 2026-11-24 · accepted
 - Decision: every results table includes these three next to the frontier models.
-- Why: they show how much plain statistics, guessing from the 5-service pattern, and a simple tool loop already score.
+- Why: they show how much plain statistics, guessing from the 5-service pattern, and a simple tool loop already score. The prior ranks the train split's most frequent root causes first, then the other candidates in a per-case seeded random order; a system with no train cases (TT) gets a uniform guess.
 - Instead of: comparing only against other LLMs.
 
 ## D-008: The small model is Qwen3.5-9B, thinking off, with LoRA

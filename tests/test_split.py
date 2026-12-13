@@ -5,7 +5,7 @@ from collections import Counter
 from conftest import needs
 from onset import config
 from onset.eval.cases import pick_cases
-from onset.eval.split import build_split, to_toml
+from onset.eval.split import batch, build_split, to_toml
 
 CFG = config.load()
 SPLIT = config.load_split(CFG)
@@ -30,3 +30,11 @@ def test_pilot_cases_not_in_test():
 @needs(TASKS)
 def test_split_frozen():
     assert to_toml(build_split(CFG, SPLIT["seen"])) == CFG["paths"]["split"].read_text()
+
+
+def test_batches_partition():
+    """Every test case lands in exactly one batch, and the batches are the same on every call."""
+    ids, seed = SPLIT["test"], CFG["cases"]["seed"]
+    got = [c for k in range(1, 5) for v in batch(ids, k, 4, seed).values() for c in v]
+    assert Counter(got) == Counter(c for v in ids.values() for c in v)
+    assert batch(ids, 2, 4, seed) == batch(ids, 2, 4, seed)

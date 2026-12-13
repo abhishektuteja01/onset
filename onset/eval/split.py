@@ -53,3 +53,16 @@ def to_toml(split):
     for k in SPLITS:
         lines += ["", f"[{k}]"] + [f"{ds} = {ids(v)}" for ds, v in split[k].items()]
     return "\n".join(lines) + "\n"
+
+
+def batch(ids, k, n, seed):
+    """Batch k of n (1-based) of a split's {dataset: [case ids]}. Each system's ids are shuffled once with
+    `seed` and dealt round-robin, so the n batches cover every case exactly once and mix systems in proportion."""
+    if not 1 <= k <= n:
+        raise SystemExit(f"batch {k}/{n}: k must be between 1 and n")
+    out = {}
+    for ds, cases in ids.items():
+        order = sorted(cases)
+        random.Random(f"{seed}-{ds}").shuffle(order)
+        out[ds] = order[k - 1::n]
+    return out

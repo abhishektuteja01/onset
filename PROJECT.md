@@ -7,15 +7,15 @@ This file explains what the project is, how each part works, what we have measur
 ## Status and next step
 
 - **Done:** step 7. Bake-off on dev picked Qwen3.5-9B, thinking off (D-008, section 7.3).
-- **Next:** step 8, every agent on the test split.
+- **Next:** step 8, every agent on the test split. Test views built and audited for all three systems; Claude on-call quarter 1 of 4 done (n=39, 1 run). Batches: `onset run --split test --batch K/4`.
 - **Open issues:**
   - Sonnet stops early: 4–7 calls, never checks suspects in 12 of 20 oracle cases, and ranks the `redis_diskio` decoy first in 11. Fix in step 9 with a change that helps every model.
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
-  - Early false alarms are skipped, not shown (D-005). Rebuild counted 2 early detector firings, both in one case. Real on-call shows them; try that later.
+  - Early false alarms are skipped, not shown (D-005). On OB the rebuild counted 2 early detector firings; on TT test the detector fired before the fault in 76 of 90 cases (68 services). Real on-call shows them; try that later.
   - Evidence check v2: count callers' spans to the root (a delay shows there, not on the root's own spans), and set a minimum request count for trace rows (some p90s rest on 19 requests).
-  - Step 8: decide whether a MoE model (Qwen3.5-35B-A3B or Gemma 4 26B-A4B) joins as an untrained baseline.
+  - GPUs are down until Wed 16 Dec: Qwen3.5-9B, the MoE baselines (proposed: gpt-oss-120b and Qwen3.5-35B-A3B, on-call only) and RCAEval's reference agent wait for them.
   - qwen3-4b overflows 64k context in 2 of 171 on-call runs, ending in an error, not a forced submit.
-  - Step 8 on 150 test cases with three arms and three runs is too much Claude usage; cut arms or runs for Claude there.
+  - Claude plan for step 8: on-call 3 runs, oracle and wide delay 1 run each, in quarter batches with a usage check between them.
   - Sonnet and Qwen on-call runs are stale (moved to `runs_stale/step2/`); re-run them in step 8.
 
 ## Contents

@@ -1,4 +1,4 @@
-"""The one command: uv run onset <audit|views|split|run|run-local|local-check|serve-env|score|shortcut> [--config path]."""
+"""The one command: uv run onset <audit|views|split|run|prior|run-local|local-check|serve-env|score|shortcut> [--config path]."""
 
 import argparse
 import json
@@ -73,20 +73,37 @@ def cmd_run(cfg, a):
     from onset.agents.baro import run_baro
     from onset.agents.claude import run_case
     from onset.env.views import view_dir
+    from onset.eval.split import batch
 
-    c, runs = cfg["claude"], cfg["paths"]["runs"]
+    c = cfg["claude"]
     models, modes, workers = a.models or c["models"], a.modes or c["modes"], a.workers or c["workers"]
     jobs = []
-    for mode in modes:
-        cases = sorted((view_dir(cfg, mode) / "cases").iterdir())
-        out = runs / f"{mode}-baro"
-        save_config(cfg, out)
-        with open(out / "preds.jsonl", "w") as f:
-            for case in cases:
-                f.write(json.dumps(run_baro(mode, case, cfg["baro"]["top_k"])) + "\n")
-        for model in models:
-            save_config(cfg, runs / f"{mode}-{model}")
-            jobs += [(mode, model, case, runs / f"{mode}-{model}") for case in cases]
+    if a.split:  # a split's views, per system; runs/<split>/<ds>/<mode>-<model>/r<k>/<case>
+        sets = split_sets(cfg, a.split, a.dataset and [a.dataset])
+        picked = batch({ds: ids for ds, _, ids in sets}, *a.batch, cfg["cases"]["seed"]) if a.batch else None
+    else:  # the pilot cases: runs/<mode>-<model>/<case>
+        sets, picked = [(cfg["cases"]["dataset"], cfg, None)], None
+    for ds, sc, _ in sets:
+        runs = sc["paths"]["runs"]
+        for mode in modes:
+            cases = sorted((view_dir(sc, mode) / "cases").iterdir())
+            out = runs / f"{mode}-baro"
+            if not (a.split and (out / "preds.jsonl").exists()):  # BARO: every case of the view, once per split
+                save_config(cfg, out)
+                with open(out / "preds.jsonl", "w") as f:
+                    for case in cases:
+                        f.write(json.dumps(run_baro(mode, case, cfg["baro"]["top_k"])) + "\n")
+            if picked is not None:
+                keep = set(picked[ds])
+                cases = [x for x in cases if x.name in keep]
+            cases = cases[: a.limit]
+            for model in models:
+                save_config(cfg, runs / f"{mode}-{model}")
+                if a.split:
+                    jobs += [(mode, model, case, runs / f"{mode}-{model}" / f"r{r}")
+                             for r in range(1, a.runs + 1) for case in cases]
+                else:
+                    jobs += [(mode, model, case, runs / f"{mode}-{model}") for case in cases]
     order = {m: i for i, m in enumerate(models)}
     jobs.sort(key=lambda j: (order[j[1]], j[2].name, j[0]))  # each case's two modes run back to back
     print(f"{len(jobs)} claude runs", flush=True)
@@ -98,6 +115,19 @@ def cmd_run(cfg, a):
 
     with ThreadPoolExecutor(workers) as ex:
         list(ex.map(go, jobs))
+
+
+def cmd_prior(cfg, a):
+    from onset.env.views import view_dir
+    from onset.eval.prior import write_prior
+
+    train = config.load_split(cfg)["train"]
+    for ds, sc, _ in split_sets(cfg, a.split, a.dataset and [a.dataset]):
+        for mode in a.modes:
+            cases = sorted(d.name for d in (view_dir(sc, mode) / "cases").iterdir())
+            services = json.loads((view_dir(sc, mode) / "cases" / cases[0] / "task.json").read_text())["candidate_services"]
+            out = write_prior(sc, train.get(ds, []), cases, mode, services)
+            print(f"{ds} {mode}: {len(cases)} cases, {len(train.get(ds, []))} train cases -> {out}")
 
 
 def cmd_run_local(cfg, a):
@@ -186,7 +216,13 @@ def main(argv=None):
     r.add_argument("--models", nargs="+")
     r.add_argument("--modes", nargs="+")
     r.add_argument("--workers", type=int)
-    q = sub.add_parser("run-local", help="run a [[local.models]] model on a split's views, runs/<split>/<ds>/<mode>-<model>/r<k>/")
+    r.add_argument("--split", choices=["dev", "train", "test"], help="run on a split's views instead of the pilot views")
+    r.add_argument("--dataset", help="with --split: only this system")
+    r.add_argument("--runs", type=int, default=1, help="with --split: repeats per case")
+    r.add_argument("--batch", type=lambda s: tuple(int(x) for x in s.split("/")), metavar="K/N",
+                   help="with --split: only batch K of N (fixed per seed, systems mixed in proportion)")
+    r.add_argument("--limit", type=int, help="first N cases per system and mode (smoke test)")
+    q =sub.add_parser("run-local", help="run a [[local.models]] model on a split's views, runs/<split>/<ds>/<mode>-<model>/r<k>/")
     q.add_argument("--model", required=True, help="a [[local.models]] name; add -think for thinking on")
     q.add_argument("--split", default="dev", choices=["dev", "train", "test"])
     q.add_argument("--dataset", help="only this system")
@@ -201,12 +237,16 @@ def main(argv=None):
         sp.add_argument("--model", required=True)
         if name == "local-check":
             sp.add_argument("--api-base", help="vLLM server address (default: [local] api_base)")
+    pr = sub.add_parser("prior", help="no-telemetry prior: train-split root-cause frequencies, runs/<split>/<ds>/<mode>-prior/")
+    pr.add_argument("--split", default="test", choices=["dev", "test"])
+    pr.add_argument("--dataset", help="only this system")
+    pr.add_argument("--modes", nargs="+", default=["oncall"])
     sub.add_parser("score", help="grade every run, rebuild the runs/onset.duckdb results store")
     sub.add_parser("shortcut", help="how much the alert delay gives away: BARO pivots and agent pivot moves")
     a = ap.parse_args(argv)
     cfg = config.load(a.config)
     {"audit": cmd_audit, "views": cmd_views, "split": cmd_split, "run": cmd_run, "run-local": cmd_run_local,
-     "local-check": cmd_local_check, "serve-env": cmd_serve_env, "score": cmd_score,
+     "local-check": cmd_local_check, "prior": cmd_prior, "serve-env": cmd_serve_env, "score": cmd_score,
      "shortcut": cmd_shortcut}[a.cmd](cfg, a)
 
 
