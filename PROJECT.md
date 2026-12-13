@@ -174,7 +174,7 @@ The server builds on RCAEval's tools and is not new in itself. What Onset adds i
 | Agent | What it is | Why it is here |
 |---|---|---|
 | BARO | a statistical ranker, no language model | the floor: what plain statistics get |
-| No-telemetry prior (phase 2) | guesses from the candidate list alone | measures how much the "only 5 services" pattern gives away |
+| No-telemetry prior (phase 2) | guesses from the train split's root-cause counts, no telemetry | measures how much the "only 5 services" pattern gives away |
 | RCAEval reference agent (phase 2) | the benchmark's own simple tool loop (ReAct) | the published agent baseline |
 | Claude Haiku 5.5, Sonnet 5.5, Opus 5.5 | frontier models through `claude -p` | Opus is the ceiling; Haiku is the cheap frontier option |
 | Qwen3.5-9B, base | open model on vLLM, thinking off | the starting point for training |
@@ -476,7 +476,7 @@ onset/
   tools/             what the agent calls: toolkit.py (window, pivot), mcp_server.py (logs every call)
   agents/            prompts.py, claude.py (claude -p), local.py (vLLM models + local-check), baro.py
   eval/              the only code that reads answers: answers.py, cases.py (picks cases), split.py (builds the split),
-                     evidence.py (evidence check), score.py (grades, rebuilds the DuckDB store)
+                     evidence.py (evidence check), prior.py (no-telemetry prior), score.py (grades, rebuilds the DuckDB store)
 tests/               edge cases, leak checks, and equivalence with the phase 0 pilot
 cluster/
   run_local.sbatch   serves a [[local.models]] model with vLLM and runs `onset run-local` next to it
@@ -518,6 +518,16 @@ uv run onset audit                  # leak audit over all 90 cases, then the bui
 uv run onset run                    # Claude models in configs/default.toml, plus BARO
 uv run onset score                  # prints tables, rebuilds runs/onset.duckdb
 uv run pytest
+```
+
+The test split (step 8):
+
+```bash
+uv run onset views --split test --modes oracle oncall widedelay
+uv run onset audit --split test --modes oracle oncall widedelay
+uv run onset prior --split test                                   # no-telemetry prior, free
+uv run onset run --split test --batch 1/4 --limit 1 --modes oncall   # smoke test: 1 case per system
+uv run onset run --split test --modes oncall --runs 3              # finished runs are skipped
 ```
 
 Local models on the cluster (details in the local, git-ignored `HPC.md`):
