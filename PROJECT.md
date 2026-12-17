@@ -7,7 +7,7 @@ This file explains what the project is, how each part works, what we have measur
 ## Status and next step
 
 - **Done:** step 8, Claude part: Opus, Haiku, Sonnet, BARO and the prior on the test split, all three arms (section 7.4).
-- **Next:** step 8, local part, once the GPUs are back (Wed 16 Dec): check and unpack `~/views-test.tar.gz` in a `short` job (hashes in the local `views-test*.sha256` files), then Qwen3.5-9B, the MoE baselines (proposed: gpt-oss-120b and Qwen3.5-35B-A3B, on-call only) and RCAEval's reference agent.
+- **Next:** step 8, local part, once the GPUs are back (Wed 16 Dec): check and unpack `~/views-test.tar.gz` in a `short` job (hashes in the local `views-test*.sha256` files), then Qwen3.5-9B, the MoE baselines (gpt-oss-120b and Qwen3.5-35B-A3B, on-call only) and RCAEval's reference agent.
 - **Open issues:**
   - Sonnet stops early: 4–7 calls, never checks suspects in 12 of 20 oracle cases, and ranks the `redis_diskio` decoy first in 11. Fix in step 9 with a change that helps every model.
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
@@ -417,7 +417,7 @@ Leak audit, oracle and on-call views, the MCP server, and Claude and Qwen runs o
 7. **Pick the small model with a bake-off (done, D-008).** Run 4 untrained candidates on the 60 dev cases (never the test split), oracle and on-call, with the same tools and scoring: Qwen3-4B-Instruct-2507 (the pilot model), Qwen3.5-4B, Qwen3.5-9B and Gemma 4 E4B. GPU time only, no Claude usage.
    - Learn: choosing a model on your own task, not on public leaderboards, and why picking on test cases inflates the final score.
    - Decide: which model to train (D-008), weighing score against GPU cost per case and room for GRPO on one H200; and whether a larger MoE model (Qwen3.5-35B-A3B or Gemma 4 26B-A4B) joins step 8 as an untrained baseline. *Pick: the best dense model that leaves room for GRPO; add the MoE as a baseline only.*
-8. **Run every agent on the test split.** That means BARO, the no-telemetry prior, the RCAEval reference agent, Haiku, Sonnet, Opus, the picked base model, and the MoE baseline if step 7 adds it: three arms, three runs each, recording cost, time and tokens.
+8. **Run every agent on the test split.** That means BARO, the no-telemetry prior, the RCAEval reference agent, Haiku, Sonnet, Opus, the picked base model, and the MoE baselines gpt-oss-120b and Qwen3.5-35B-A3B (on-call only): three arms, three runs each, recording cost, time and tokens.
    - Learn: evals, confidence intervals, and trade-offs between cost and speed.
    - Decide: which models, and how many runs. More runs give surer numbers but use more of the Claude subscription. *Pick: all of the above, three runs.*
 9. **Read 30 failed dev runs** and sort them by cause. Then fix the prompt and tools, and re-run on the same dev cases. Never tune on test runs (rule 3).
