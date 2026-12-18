@@ -112,9 +112,12 @@ def cmd_run(cfg, a):
         p = run_case(*j, timeout=c["timeout_s"])
         print(f"{p['mode']:6} {p['model']:6} {p['case_id']} {p['stop']:9} calls={p['tool_calls']:2} "
               f"top={p['ranks'][:1]} ${p['usage'].get('cost_usd') or 0:.3f} {p['usage'].get('wall_time_s')}s", flush=True)
+        return p.get("failed", False)
 
     with ThreadPoolExecutor(workers) as ex:
-        list(ex.map(go, jobs))
+        failed = sum(ex.map(go, jobs))
+    if failed:
+        print(f"{failed} run(s) failed (failed.json, no prediction); run the same command again to retry them")
 
 
 def cmd_prior(cfg, a):
@@ -144,10 +147,14 @@ def cmd_run_local(cfg, a):
             save_config(cfg, out)
             jobs += [(mode, case, out / f"r{r}" / case.name, a.model) for r in range(1, a.runs + 1) for case in cases]
     print(f"{len(jobs)} runs of {a.model} (finished ones are skipped)", flush=True)
+    failed = 0
     for p in run_all(jobs, local, a.workers or local["workers"]):
         u = p["usage"]
+        failed += p.get("failed", False)
         print(f"{p['mode']:6} {p['case_id']} {p['stop'][:30]:30} calls={p['tool_calls']:2} top={p['ranks'][:1]} "
               f"out_tok={u.get('output_tokens')} {u.get('wall_time_s')}s", flush=True)
+    if failed:
+        print(f"{failed} run(s) failed (failed.json, no prediction); run the same command again to retry them")
 
 
 def cmd_serve_env(cfg, a):

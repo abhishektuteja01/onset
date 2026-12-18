@@ -13,8 +13,6 @@ This file explains what the project is, how each part works, what we have measur
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - Early false alarms are skipped, not shown (D-005). On OB the rebuild counted 2 early detector firings; on TT test the detector fired before the fault in 76 of 90 cases (68 services). Real on-call shows them; try that later.
   - Evidence check v2: count callers' spans to the root (a delay shows there, not on the root's own spans), and set a minimum request count for trace rows (some p90s rest on 19 requests).
-  - A Claude run that fails (usage limit, lost internet) still writes `prediction.json`, so a restart skips it and it scores as wrong. Step 8 deleted and re-ran 151 such runs by hand; fix `onset/agents/claude.py` before the next big batch.
-  - qwen3-4b overflows 64k context in 2 of 171 on-call runs, ending in an error, not a forced submit.
   - Qwen on-call runs are stale (moved to `runs_stale/step2/`); re-run them in step 8.
 
 ## Contents

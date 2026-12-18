@@ -12,6 +12,7 @@ from concurrent.futures import ProcessPoolExecutor
 import litellm
 
 from onset.agents import loop
+from onset.agents.claude import write_json
 from onset.tools import toolkit
 from onset.tools.mcp_server import record_call
 
@@ -76,21 +77,23 @@ def run_case(mode, case_dir, rec, local, name):
         return None
     m, think = model_cfg(local, name)
     rec.mkdir(parents=True, exist_ok=True)
-    for f in ("calls.jsonl", "results.jsonl", "submission.json"):  # a rerun starts clean
+    for f in ("calls.jsonl", "results.jsonl", "submission.json", "failed.json"):  # a rerun starts clean
         (rec / f).unlink(missing_ok=True)
     try:
         pred, records = loop.run_case(str(case_dir), f"openai/{m['hf']}", recording_toolkit(rec), TOOL_SPECS,
                                       completion_fn(local, m, think), local["max_steps"], temperature(m, think),
                                       local["submit_retries"])
-        stop = pred["stop_reason"]
-    except Exception as e:  # context overflow or a server error ends the case as a miss
-        pred, records, stop = {"ranks": [], "usage": {}}, [], f"error: {type(e).__name__}: {str(e)[:200]}"
+    except Exception as e:  # a server error (the loop handles context overflow): failed.json, so resume retries it
+        p = {"case_id": case_dir.name, "mode": mode, "model": name, "ranks": [], "tool_calls": 0, "usage": {},
+             "stop": f"error: {type(e).__name__}: {str(e)[:200]}", "failed": True}
+        write_json(rec / "failed.json", p)
+        return p
     calls = [r for r in records if r.get("type") == "tool_call"]
-    p = {"case_id": case_dir.name, "mode": mode, "model": name, "ranks": pred["ranks"], "stop": stop,
+    p = {"case_id": case_dir.name, "mode": mode, "model": name, "ranks": pred["ranks"], "stop": pred["stop_reason"],
          "tool_calls": len(calls), "pivot_moves": sum(1 for c in calls if "pivot" in (c.get("args") or {})),
-         "usage": pred.get("usage", {})}
+         "usage": pred.get("usage", {}), "dropped_seqs": pred["dropped_seqs"]}
     (rec / "trajectory.jsonl").write_text("".join(json.dumps(r, default=str) + "\n" for r in records))
-    (rec / "prediction.json").write_text(json.dumps(p, indent=1))
+    write_json(rec / "prediction.json", p)
     return p
 
 

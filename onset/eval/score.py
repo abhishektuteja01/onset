@@ -72,11 +72,13 @@ def score_scope(cfg, set_name, split):
     alerts = cfg["paths"]["views"] / f"oncall-{cfg['cases']['dataset']}.alerts.csv"
     page = pd.read_csv(alerts).set_index("case_id")["alert_source"].to_dict() if alerts.exists() else {}
     common = ablation_cases(cfg)
-    rows, calls, gone = [], [], 0
+    rows, calls, gone, failed = [], [], 0, 0
     for d in sorted(cfg["paths"]["runs"].iterdir()):
         mode, _, model = d.name.partition("-")
         if not d.is_dir() or mode not in MODES:
             continue
+        if model not in NO_RECORDS:  # failed runs left without a prediction shrink n; say so
+            failed += sum(1 for f in d.rglob("failed.json") if not (f.parent / "prediction.json").exists())
         for p, rec_dir, rep in load_preds(d, model):
             ans = answers[p["case_id"]]
             task_file = view_dir(cfg, mode) / "cases" / p["case_id"] / "task.json"
@@ -88,19 +90,23 @@ def score_scope(cfg, set_name, split):
             key = {"set": set_name, "dataset": cfg["cases"]["dataset"], "mode": mode, "model": model,
                    "case": p["case_id"], "rep": rep}
             records = None if rec_dir is None else load_records(rec_dir)
+            dropped = set(p.get("dropped_seqs") or [])  # results cut on context overflow: the model never saw them
+            seen = records and [(c, r) for c, r in records if c["seq"] not in dropped]
             for c, r in records or []:
-                root_look, passes = look(c, r, ans["service"], svcs, ev)
+                root_look, passes = (False, False) if c["seq"] in dropped else look(c, r, ans["service"], svcs, ev)
                 calls.append({**key, "seq": c["seq"], "tool": c["tool"], "args": json.dumps(c.get("args") or {}),
                               "ok": c["ok"], "root_look": root_look, "root_change": passes, "ms": c.get("ms")})
             rows.append({**key, "split": split.get(p["case_id"]), "fault": ans["fault"],
                          "page": page.get(p["case_id"]), "in_ablation": p["case_id"] in common,
                          **score_one(p, ans, svcs),
-                         **({} if model in NO_RECORDS else check(records, ans["service"], svcs, ev)),
+                         **({} if model in NO_RECORDS else check(seen, ans["service"], svcs, ev)),
                          "stop": p.get("stop"), "calls": p.get("tool_calls", 0), "pivot_moves": p.get("pivot_moves", 0),
                          "cost": usage.get("cost_usd") or 0, "wall_s": usage.get("wall_time_s") or 0,
                          "input_tokens": usage.get("input_tokens"), "output_tokens": usage.get("output_tokens")})
     if gone:
         print(f"{set_name}/{cfg['cases']['dataset']}: skipped {gone} prediction(s) for cases not in the current views")
+    if failed:
+        print(f"{set_name}/{cfg['cases']['dataset']}: {failed} failed run(s) with no prediction (failed.json); n is smaller")
     return rows, calls
 
 

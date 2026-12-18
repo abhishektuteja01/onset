@@ -3,10 +3,16 @@
 Same as RCAEval's reference loop (RCAEval/agent/react.py) with one change: when the forced final
 submit is rejected (a misspelled candidate rejects the whole list), the model gets `submit_retries`
 more forced turns, with the error in front of it, instead of ending with no answer.
+
+A second change: when the history outgrows the server's context window, the latest reply's text and
+the latest tool results are cut and the model is forced to submit (stop "submit_context_full"). A run
+that never overflows sends exactly the same requests. A second overflow ends the run ("context_overflow").
 """
 
 import json
 import time
+
+import litellm
 
 from onset.agents import prompts
 
@@ -19,17 +25,34 @@ def run_case(case_dir, model, toolkit_cls, tool_specs, completion, max_steps, te
     records = [{"type": "meta", "case_id": toolkit.task["case_id"], "model": model}]
     usage = {"input_tokens": 0, "output_tokens": 0, "steps": 0, "submit_retries": 0}
     stop_reason, retries_left = None, submit_retries
+    context_full, noted, dropped, last_results = False, False, [], []  # last_results: (tool message, seq)
     started = time.time()
 
     while stop_reason is None:
-        final_turn = usage["steps"] >= max_steps
+        forced = usage["steps"] >= max_steps or context_full
         kwargs = {"model": model, "messages": messages, "tools": tool_specs, "temperature": temperature}
-        if final_turn:
-            if usage["steps"] == max_steps:  # first forced turn
+        if forced:
+            if not noted:  # first forced turn
                 messages.append({"role": "user", "content": "Limit reached: call submit now with your best ranking."})
+                noted = True
             kwargs["tool_choice"] = {"type": "function", "function": {"name": "submit"}}
 
-        response = completion(**kwargs)
+        try:
+            response = completion(**kwargs)
+        except litellm.ContextWindowExceededError:
+            if context_full:
+                stop_reason = "context_overflow"
+                break
+            context_full = True
+            last = next((m for m in reversed(messages) if m["role"] == "assistant"), None)
+            if last is not None:  # keeps its tool_calls, so every tool result still pairs with its call
+                last["content"] = "(cut: context full)"
+            for m, seq in last_results:  # keeps tool_call_id and order
+                m["content"] = json.dumps({"error": "result dropped: context full"})
+                if seq is not None:
+                    dropped.append(seq)
+            records.append({"type": "context_full", "dropped_seqs": list(dropped)})
+            continue
         usage["steps"] += 1
         u = getattr(response, "usage", None)
         usage["input_tokens"] += int(getattr(u, "prompt_tokens", 0) or 0)
@@ -44,8 +67,9 @@ def run_case(case_dir, model, toolkit_cls, tool_specs, completion, max_steps, te
                                        for tc in tool_calls]
         messages.append(assistant)
         records.append({"type": "message", **assistant})
+        last_results = []
 
-        if not tool_calls and not final_turn:
+        if not tool_calls and not forced:
             messages.append({"role": "user", "content": "Use the tools, and finish by calling submit."})
             continue
         for tc in tool_calls:
@@ -54,17 +78,19 @@ def run_case(case_dir, model, toolkit_cls, tool_specs, completion, max_steps, te
                 if not isinstance(args, dict):
                     raise ValueError("arguments must be a JSON object")
             except ValueError as e:
-                result = {"error": f"could not parse arguments: {e}"}
+                result, seq = {"error": f"could not parse arguments: {e}"}, None
                 records.append({"type": "tool_call", "seq": None, "tool": tc.function.name, "args": None,
                                 "ok": False, "error": result["error"]})
             else:
                 result = toolkit.call(tc.function.name, args)
                 records.append({"type": "tool_call", **toolkit.calls[-1]})
+                seq = toolkit.calls[-1]["seq"]
             messages.append({"role": "tool", "tool_call_id": tc.id, "content": json.dumps(result, default=str)})
+            last_results.append((messages[-1], seq))
             if toolkit.submission is not None:
-                stop_reason = "submit"
+                stop_reason = "submit_context_full" if context_full else "submit"
                 break
-        if stop_reason is None and final_turn:
+        if stop_reason is None and forced:
             if retries_left > 0:  # the forced submit was rejected or missing: try again, error in view
                 retries_left -= 1
                 usage["submit_retries"] += 1
@@ -75,6 +101,7 @@ def run_case(case_dir, model, toolkit_cls, tool_specs, completion, max_steps, te
     usage["tool_calls"] = len(toolkit.calls)
     submission = toolkit.submission or {"ranks": [], "reasoning": None}
     prediction = {"case_id": toolkit.task["case_id"], "ranks": submission["ranks"],
-                  "reasoning": submission["reasoning"], "model": model, "stop_reason": stop_reason, "usage": usage}
+                  "reasoning": submission["reasoning"], "model": model, "stop_reason": stop_reason, "usage": usage,
+                  "dropped_seqs": dropped}
     records.append({"type": "result", **prediction})
     return prediction, records

@@ -6,6 +6,7 @@ server. Auth is the logged-in Claude subscription.
 """
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -23,7 +24,11 @@ def claude_cmd(prompt, model, mcp_config):
 
 
 def run_case(mode, model, case_dir, out_dir, timeout):
-    """Investigate one case; returns the prediction. A case with a prediction.json is skipped."""
+    """Investigate one case; returns the prediction. A case with a prediction.json is skipped.
+
+    An infra failure (crash, timeout, broken output, with no accepted submit) writes failed.json, not
+    prediction.json, so a later run retries it; rmtree below clears the old failed.json.
+    """
     rec = out_dir / case_dir.name
     if (rec / "prediction.json").exists():
         return json.loads((rec / "prediction.json").read_text())
@@ -36,17 +41,19 @@ def run_case(mode, model, case_dir, out_dir, timeout):
         json.dump({"mcpServers": {SERVER_NAME: {
             "command": sys.executable,
             "args": ["-m", "onset.tools.mcp_server", "--case", str(case_dir), "--record", str(rec)]}}}, f)
-    started, stop = time.time(), None
+    started, stop, code, stderr = time.time(), None, None, ""
     try:
         p = subprocess.run(claude_cmd(full_prompt(task), model, cfg), cwd=work, capture_output=True, text=True,
                            timeout=timeout)
-        stdout, stop = p.stdout, (None if p.returncode == 0 else f"exit_{p.returncode}")
-        (rec / "stderr.txt").write_text(p.stderr[-20000:])
+        stdout, code, stderr = p.stdout, p.returncode, p.stderr
+        stop = None if code == 0 else f"exit_{code}"
+        (rec / "stderr.txt").write_text(stderr[-20000:])
     except subprocess.TimeoutExpired as e:
-        stdout, stop = (e.stdout or b"").decode() if isinstance(e.stdout, bytes) else (e.stdout or ""), "timeout"
+        text = lambda x: (x or b"").decode() if isinstance(x, bytes) else (x or "")
+        stdout, stderr, stop = text(e.stdout), text(e.stderr), "timeout"
     shutil.rmtree(work, ignore_errors=True)
     (rec / "stdout.json").write_text(stdout)
-    usage = {"wall_time_s": round(time.time() - started, 1)}
+    usage, clean = {"wall_time_s": round(time.time() - started, 1)}, False
     try:
         out = json.loads(stdout)
         u = out.get("usage") or {}
@@ -54,7 +61,8 @@ def run_case(mode, model, case_dir, out_dir, timeout):
                      input_tokens=sum(int(u.get(k) or 0) for k in
                                       ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")),
                      output_tokens=int(u.get("output_tokens") or 0))
-    except (json.JSONDecodeError, TypeError):
+        clean = not out.get("is_error")
+    except (json.JSONDecodeError, TypeError, AttributeError):
         pass
     calls = [json.loads(l) for l in open(rec / "calls.jsonl")] if (rec / "calls.jsonl").exists() else []
     sub = json.loads((rec / "submission.json").read_text()) if (rec / "submission.json").exists() else {"ranks": []}
@@ -62,5 +70,16 @@ def run_case(mode, model, case_dir, out_dir, timeout):
             "reasoning": sub.get("reasoning"), "stop": stop or ("submit" if sub.get("ranks") else "no_submit"),
             "tool_calls": len(calls), "pivot_moves": sum(1 for c in calls if "pivot" in c.get("args", {})),
             "usage": usage}
-    (rec / "prediction.json").write_text(json.dumps(pred, indent=1))
+    if not sub.get("ranks") and (stop or not clean):  # infra failure, not a model answer: resume runs it again
+        pred.update(stop=stop or "bad_output", returncode=code, stderr=stderr[-2000:], failed=True)
+        write_json(rec / "failed.json", pred)
+    else:
+        write_json(rec / "prediction.json", pred)
     return pred
+
+
+def write_json(path, obj):
+    """Write via a temp file in the same folder, so a kill mid-write never leaves a half file."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(obj, indent=1))
+    os.replace(tmp, path)
