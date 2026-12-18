@@ -149,3 +149,13 @@ min_shift_sd = 5      # get_metric: best split of the returned series moves >= 5
 min_points = 3        # each side of a split has at least this many series points
 sd_floor_frac = 0.05  # sd floor, as a fraction of the before mean, so a flat series is not infinitely sensitive
 min_ratio = 1.5       # trace_summary: root p90 or error rate moves 1.5x up or down across the run's pivot
+
+# Agent tools (onset/tools/toolkit.py). Every toolkit, in the MCP server, the local loop and the scripts, reads these.
+# rank_anomalies(metrics) score per series: (peak after the pivot - baseline median) / scale,
+# scale = max(baseline max - baseline min, rank_floor_frac * |baseline median|, rank_floor_abs).
+[tools]
+rank_baseline_margin_s = 180   # baseline = samples from the window start up to pivot - margin (keeps an early fault out of "normal")
+rank_min_baseline = 10         # fewer baseline samples than this: use every sample before the pivot
+rank_floor_frac = 0.2          # scale floor, as a fraction of |baseline median|, so a flat series is not infinitely sensitive
+rank_floor_abs = 0.001         # absolute scale floor, for a series flat at zero
+rank_services = true           # also return by_service: each candidate service's best series and score

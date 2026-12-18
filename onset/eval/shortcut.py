@@ -40,8 +40,7 @@ def baro_pivots(cfg):
         for name, pivot in (("alert", None), ("fixed_guess", guess[c]), ("true_start", injects[c])):
             if pivot is not None:  # keep the pivot strictly inside the window, as the tool requires
                 pivot = min(max(pivot, t["data_start"] + 1), t["data_end"] - 1)
-            args = {"modality": "metrics", "top_k": top_k, **({"pivot": pivot} if pivot else {})}
-            r = OnCallToolkit(case).call("rank_anomalies", args)
+            r = OnCallToolkit(case).baro(top_k, pivot)
             pred = {"ranks": [x["name"] for x in r.get("ranked", [])]}
             row[name] = score_one(pred, answers[c], t["candidate_services"])["svc@1"]
         rows.append(row)

@@ -7,7 +7,7 @@ This file explains what the project is, how each part works, what we have measur
 ## Status and next step
 
 - **Done:** step 8: every agent on the test split (section 7.4).
-- **Next:** step 9: the before-fix dev baseline is in (Claude 3 runs on the 57 on-call dev cases, $30 API-equivalent; the bake-off's 9B runs stand). Read 30 failed dev runs and sort them by cause, then fix the prompt and tools and re-run the same dev cases.
+- **Next:** step 9: error analysis done; tool fixes in (D-014). Re-run Opus, Haiku, Sonnet and Qwen3.5-9B on the 57 on-call dev cases (3 runs, old runs kept as `<model>@v1`), compare paired with the baseline, then decide on a prompt change for Sonnet's skipped suspects.
 - **Open issues:**
   - Sonnet stops early: 4–7 calls, never checks suspects in 12 of 20 oracle cases, and ranks the `redis_diskio` decoy first in 11. Fix in step 9 with a change that helps every model.
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.

@@ -25,7 +25,7 @@ def test_pivot_moves_the_split_then_resets(tk):
     mid = (tk.window["start"] + tk.default_pivot) // 2
     moved = tk.call("get_metric", {"name": "frontend_cpu", "pivot": mid})
     default = tk.call("get_metric", {"name": "frontend_cpu"})
-    assert moved["before_inject"] != default["before_inject"]
+    assert moved["before_pivot"] != default["before_pivot"]
     assert tk.inject_time == tk.default_pivot
 
 
