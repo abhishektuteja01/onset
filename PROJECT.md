@@ -6,14 +6,15 @@ This file explains what the project is, how each part works, what we have measur
 
 ## Status and next step
 
-- **Done:** step 8 for Claude, BARO, the prior and Qwen3.5-9B: the test split, all three arms (section 7.4).
-- **Next:** finish step 8 on the cluster (test views unpacked in `/scratch/USER/onset/views/test`; new code pushed): smoke-test then run gpt-oss-120b and Qwen3.5-35B-A3B (on-call, 3 runs; add their `[[local.models]]` entries first), then `sync.sh pull test` and `onset score`. Keep `~/views-test.tar.gz` and the local `views-test*.sha256` files until step 8 is done (scratch is purged monthly).
+- **Done:** step 8: every agent on the test split (section 7.4).
+- **Next:** step 9: run Claude (Opus, Haiku, Sonnet) on the dev split as the before-fix baseline, read 30 failed dev runs and sort them by cause, then fix the prompt and tools and re-run the same dev cases. The cluster copy `~/views-test.tar.gz` and the local `views-test*.sha256` files are no longer needed.
 - **Open issues:**
   - Sonnet stops early: 4–7 calls, never checks suspects in 12 of 20 oracle cases, and ranks the `redis_diskio` decoy first in 11. Fix in step 9 with a change that helps every model.
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - Early false alarms are skipped, not shown (D-005). On OB the rebuild counted 2 early detector firings; on TT test the detector fired before the fault in 76 of 90 cases (68 services). Real on-call shows them; try that later.
   - Evidence check v2: count callers' spans to the root (a delay shows there, not on the root's own spans), and set a minimum request count for trace rows (some p90s rest on 19 requests).
   - Hand-check evidence check v1 on 10 TT runs (rule 6) before trusting the "backed" share there.
+  - The 20-turn limit counts turns, not calls: the forced submit came at the limit in 63% of gpt-oss test runs, 53% of 9B and 20% of 35B-A3B (section 7.4). Look at it in step 9, on dev.
   - Qwen3.5-9B: 17 test runs never submitted, all TT; 8 wide-delay ones stop after 2–3 calls. Read them in step 9.
 
 ## Contents
@@ -359,10 +360,12 @@ Test split: 150 cases (30 OB, 30 SS, 90 TT); 147 have a page, so on-call and wid
 | Haiku 5.5 | 0.97 | 0.72 [0.65, 0.78] | 0.74 / 0.71 / 0.69 | 0.65 | 0.78 | 20.6 | 0.007 |
 | Sonnet 5.5 | 0.74 | 0.45 [0.37, 0.52] | 0.46 / 0.46 / 0.43 | 0.39 | 0.57 | 6.5 | 0.042 |
 | Qwen3.5-9B (base, local) | 0.79 [0.73, 0.84] | 0.49 [0.41, 0.56] | 0.50 / 0.48 / 0.48 | 0.39 | 0.63 | 28.0 | 0 (GPU) |
+| Qwen3.5-35B-A3B (MoE, local) | – | 0.51 [0.44, 0.58] | 0.49 / 0.54 / 0.49 | – | 0.66 | 28.2 | 0 (GPU) |
+| gpt-oss-120b (MoE, local) | – | 0.48 [0.41, 0.55] | 0.50 / 0.51 / 0.44 | – | 0.61 | 18.8 | 0 (GPU) |
 | BARO | 0.61 | 0.32 [0.24, 0.39] | – | 0.25 | 0.46 | – | – |
 | No-telemetry prior | – | 0.08 [0.04, 0.13] | – | – | 0.24 | – | – |
 
-On-call by system: Opus 0.85 / 0.92 / 0.79 (OB / SS / TT), Qwen3.5-9B 0.36 / 0.48 / 0.53, Haiku 0.75 / 0.56 / 0.76, Sonnet 0.38 / 0.34 / 0.50, BARO 0.29 / 0.28 / 0.34, prior 0.21 / 0.14 / 0.02.
+On-call by system: Opus 0.85 / 0.92 / 0.79 (OB / SS / TT), Qwen3.5-9B 0.36 / 0.48 / 0.53, Qwen3.5-35B-A3B 0.44 / 0.41 / 0.56, gpt-oss-120b 0.42 / 0.36 / 0.54, Haiku 0.75 / 0.56 / 0.76, Sonnet 0.38 / 0.34 / 0.50, BARO 0.29 / 0.28 / 0.34, prior 0.21 / 0.14 / 0.02.
 
 - **Hiding the start costs every agent, least for the strongest.** Paired, run 1: oracle → on-call is −0.14 [−0.20, −0.08] for Opus, −0.22 [−0.29, −0.16] Haiku, −0.29 [−0.39, −0.20] Sonnet, −0.30 [−0.39, −0.20] BARO.
 - **A later page likely costs a little more** (on-call → wide delay −0.07 to −0.10 for every agent), but no interval clearly excludes zero.
@@ -370,6 +373,8 @@ On-call by system: Opus 0.85 / 0.92 / 0.79 (OB / SS / TT), Qwen3.5-9B 0.36 / 0.4
 - **The 5-service pattern does not carry to TT:** the prior gets 0.21 / 0.14 on OB / SS from train counts and 0.02 on TT; Opus and Haiku hold up on TT.
 - **A user-facing page fools shallow agents:** run 1 on-call, BARO 0.58 with a detector page vs 0.12 with a user-facing one, Sonnet 0.67 vs 0.29; Opus (0.88 vs 0.82) and Haiku (0.78 vs 0.71) barely change.
 - **Qwen3.5-9B, the model to train, sits with Sonnet, well behind Haiku.** 3 runs in every arm (1,332 runs, 3.4 H200-hours, thinking off): on-call 0.49, Haiku − 9B +0.23 [+0.16, +0.30], 9B − Sonnet +0.04 [−0.02, +0.10], 9B − BARO +0.17 [+0.11, +0.22]. Hiding the start costs it −0.29 [−0.38, −0.20] (run 1), like Sonnet. 17 runs never submitted, all on TT (8 in wide delay stop after 2–3 calls); none overflowed its context.
+- **Bigger open models do not beat the 9B.** On-call only, 3 runs each (882 runs, 2.3 H200-hours with setup; gpt-oss at medium reasoning effort, Qwen3.5-35B-A3B thinking off): 35B-A3B − 9B +0.02 [−0.03, +0.07], gpt-oss − 9B −0.00 [−0.05, +0.05], Haiku − gpt-oss +0.24 [+0.17, +0.30], Haiku − 35B-A3B +0.21 [+0.15, +0.27]. 35B-A3B − Sonnet +0.06 [+0.01, +0.11]; gpt-oss − Sonnet +0.03 [−0.02, +0.09]. 6 runs never submitted (4 gpt-oss, 2 35B-A3B), all because every forced submit named a metric that is not a candidate.
+- **The 20-turn limit binds the local models.** It counts turns, not calls, and the forced submit came at the limit in 63% of gpt-oss runs (one call per turn, 18.8 calls), 53% of 9B runs and 20% of 35B-A3B runs (several calls per turn). Look at this in step 9.
 - **Sonnet stays lazy:** 6.5 calls per case, and half its correct on-call answers skip the root's own data. Opus and Haiku back every correct answer. The evidence check is hand-checked on OB only so far (rule 6), so the "backed" share on TT is provisional.
 
 ## 8. Build plan
@@ -420,7 +425,7 @@ Leak audit, oracle and on-call views, the MCP server, and Claude and Qwen runs o
 7. **Pick the small model with a bake-off (done, D-008).** Run 4 untrained candidates on the 60 dev cases (never the test split), oracle and on-call, with the same tools and scoring: Qwen3-4B-Instruct-2507 (the pilot model), Qwen3.5-4B, Qwen3.5-9B and Gemma 4 E4B. GPU time only, no Claude usage.
    - Learn: choosing a model on your own task, not on public leaderboards, and why picking on test cases inflates the final score.
    - Decide: which model to train (D-008), weighing score against GPU cost per case and room for GRPO on one H200; and whether a larger MoE model (Qwen3.5-35B-A3B or Gemma 4 26B-A4B) joins step 8 as an untrained baseline. *Pick: the best dense model that leaves room for GRPO; add the MoE as a baseline only.*
-8. **Run every agent on the test split.** That means BARO, the no-telemetry prior, Haiku, Sonnet, Opus, the picked base model, and the MoE baselines gpt-oss-120b and Qwen3.5-35B-A3B (on-call only): three arms, three runs each, recording cost, time and tokens.
+8. **Run every agent on the test split (done).** That means BARO, the no-telemetry prior, Haiku, Sonnet, Opus, the picked base model, and the MoE baselines gpt-oss-120b and Qwen3.5-35B-A3B (on-call only): three arms, three runs each, recording cost, time and tokens.
    - Learn: evals, confidence intervals, and trade-offs between cost and speed.
    - Decide: which models, and how many runs. More runs give surer numbers but use more of the Claude subscription. *Pick: all of the above, three runs.*
 9. **Read 30 failed dev runs** and sort them by cause. Then fix the prompt and tools, and re-run on the same dev cases. Never tune on test runs (rule 3).
