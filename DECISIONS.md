@@ -50,11 +50,11 @@ Each entry gives:
 - Instead of: RCAEval's `--bare` preset (needs `ANTHROPIC_API_KEY`), or running cases inside one session (shared context).
 - Evidence: `onset/agents/claude.py` (`claude_cmd`).
 
-## D-007: Baselines are BARO, a no-telemetry prior and RCAEval's reference agent
-- 2026-11-24 · accepted
-- Decision: every results table includes these three next to the frontier models.
-- Why: they show how much plain statistics, guessing from the 5-service pattern, and a simple tool loop already score. The prior ranks the train split's most frequent root causes first, then the other candidates in a per-case seeded random order; a system with no train cases (TT) gets a uniform guess.
-- Instead of: comparing only against other LLMs.
+## D-007: Baselines are BARO, a no-telemetry prior and RCAEval's reference loop
+- 2026-12-17 · accepted
+- Decision: every results table includes BARO and the prior next to the frontier models. RCAEval's reference agent gets no row of its own: every local-model row already runs its loop, tools and prompt (v2), adapted for on-call (pivot instead of inject time) and with three named fixes: retries after a rejected submit, a forced submit when the context is full, and reasoning passed back to the server.
+- Why: they show how much plain statistics, guessing from the 5-service pattern, and a simple tool loop already score. The reference agent as shipped needs `inject_time`, which every view drops, so a "pure" on-call number cannot exist. The prior ranks the train split's most frequent root causes first, then the other candidates in a per-case seeded random order; a system with no train cases (TT) gets a uniform guess.
+- Instead of: comparing only against other LLMs; a separate run of the unfixed loop, which would only measure the fixes.
 
 ## D-008: The small model is Qwen3.5-9B, thinking off, with LoRA
 - 2026-12-11 · accepted (step 7 bake-off)
