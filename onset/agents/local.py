@@ -37,6 +37,8 @@ def completion_fn(local, m, think):
     extra = {"chat_template_kwargs": {"enable_thinking": think}}
     if "top_k" in s:
         extra["top_k"] = s.pop("top_k")
+    if "reasoning_effort" in m:  # gpt-oss: always reasons, the effort is its only switch
+        extra["reasoning_effort"] = m["reasoning_effort"]
     return functools.partial(litellm.completion, api_base=local["api_base"], api_key="local", extra_body=extra, **s)
 
 
@@ -58,7 +60,18 @@ def check(local, name):
     calls = r.choices[0].message.tool_calls or []
     if not calls:
         return False, f"server answered but made no tool call: {r.choices[0].message.content!r:.200}"
-    return True, f"{m['hf']} called {calls[0].function.name}({calls[0].function.arguments})"
+    try:  # the loop forces submit by name at the step limit and on context overflow
+        f = completion_fn(local, m, think)(model=f"openai/{m['hf']}", tools=[tool], timeout=120,
+                                           temperature=temperature(m, think),
+                                           tool_choice={"type": "function", "function": {"name": "get_metric"}},
+                                           messages=[{"role": "user", "content": "What is the CPU of cartservice?"}])
+        forced = f.choices[0].message.tool_calls or []
+    except Exception as e:
+        return False, f"server cannot force a named tool call (the loop forces submit): {type(e).__name__}: {str(e)[:200]}"
+    if not forced:
+        return False, "server cannot force a named tool call (the loop forces submit): forced request made no tool call"
+    return True, (f"{m['hf']} called {calls[0].function.name}({calls[0].function.arguments}); "
+                  f"forced call: {forced[0].function.name}({forced[0].function.arguments})")
 
 
 def recording_toolkit(rec):

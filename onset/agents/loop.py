@@ -7,6 +7,9 @@ more forced turns, with the error in front of it, instead of ending with no answ
 A second change: when the history outgrows the server's context window, the latest reply's text and
 the latest tool results are cut and the model is forced to submit (stop "submit_context_full"). A run
 that never overflows sends exactly the same requests. A second overflow ends the run ("context_overflow").
+
+A third change: a reply's reasoning goes back to the server on its assistant message (key "reasoning",
+which vLLM's harmony parser reads for gpt-oss); replies without reasoning are sent as before.
 """
 
 import json
@@ -61,6 +64,9 @@ def run_case(case_dir, model, toolkit_cls, tool_specs, completion, max_steps, te
         message = response.choices[0].message
         tool_calls = getattr(message, "tool_calls", None) or []
         assistant = {"role": "assistant", "content": message.content or ""}
+        reasoning = getattr(message, "reasoning_content", None)
+        if reasoning:  # thinking-off models have none, so their requests are unchanged
+            assistant["reasoning"] = reasoning
         if tool_calls:
             assistant["tool_calls"] = [{"id": tc.id, "type": "function",
                                         "function": {"name": tc.function.name, "arguments": tc.function.arguments}}

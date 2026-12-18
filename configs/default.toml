@@ -114,6 +114,23 @@ sampling = { temperature = 0.7, top_p = 0.8, top_k = 20, presence_penalty = 1.5 
 think_sampling = { temperature = 1.0, top_p = 0.95, top_k = 20, presence_penalty = 1.5 }
 
 [[local.models]]
+name = "qwen35-35b-a3b"                # MoE, 3B active; thinking off for the step 8 baseline, like qwen35-9b
+hf = "Qwen/Qwen3.5-35B-A3B"
+serve_args = "--language-model-only --gdn-prefill-backend triton"
+tool_parser = "qwen3_coder"
+reasoning_parser = "qwen3"
+sampling = { temperature = 0.7, top_p = 0.8, top_k = 20, presence_penalty = 1.5 }
+think_sampling = { temperature = 1.0, top_p = 0.95, top_k = 20, presence_penalty = 1.5 }
+
+[[local.models]]
+name = "gpt-oss-120b"                  # MoE, 5B active
+hf = "openai/gpt-oss-120b"
+tool_parser = "openai"
+reasoning_parser = "openai_gptoss"
+reasoning_effort = "medium"            # always reasons, cannot turn thinking off; medium is the default
+sampling = { temperature = 1.0, top_p = 1.0 }  # gpt-oss README; no think_sampling ("-think" means nothing here)
+
+[[local.models]]
 name = "gemma4-e4b"
 hf = "google/gemma-4-E4B-it"
 serve_args = "--language-model-only"

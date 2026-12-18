@@ -101,3 +101,18 @@ def test_second_overflow_stops_cleanly():
     pred, records = run_case("x", "m", FakeToolkit, [], completion, max_steps=20, temperature=0, submit_retries=2)
     assert (pred["stop_reason"], pred["ranks"], len(calls)) == ("context_overflow", [], 3)
     assert [r["type"] for r in records if r["type"] in ("message", "tool_call")] == ["message", "tool_call"]
+
+
+def test_loop_passes_reasoning_back():
+    sent, turns = [], iter([("R1", "get_metric", {"name": "carts_cpu"}), ("", "submit", {"ranks": ["carts_cpu"]})])
+
+    def completion(**kwargs):
+        sent.append(copy.deepcopy(kwargs))
+        reasoning, name, args = next(turns)
+        tc = NS(id=f"t{len(sent)}", function=NS(name=name, arguments=json.dumps(args)))
+        return NS(usage=None, choices=[NS(message=NS(content="", reasoning_content=reasoning, tool_calls=[tc]))])
+
+    pred, records = run_case("x", "m", FakeToolkit, [], completion, max_steps=20, temperature=0, submit_retries=0)
+    assert pred["stop_reason"] == "submit"
+    assert [m["reasoning"] for m in sent[1]["messages"] if m["role"] == "assistant"] == ["R1"]
+    assert "reasoning" not in [r for r in records if r["type"] == "message"][1]  # empty reasoning adds no key
