@@ -15,7 +15,10 @@ whatever the fault, so a high score alone is not proof. Pick your 3 to 5 stronge
 services and check each one's own evidence with get_metric, trace_summary(service=...) and \
 search_logs(service=...). Use call_graph to tell the service where a failure starts from the \
 services that only feel its effects.
-4. Call submit with 5 to 10 candidates ranked most likely first. Each candidate is a service from \
+4. Before you submit, pull your top-ranked service's own data with get_metric or \
+trace_summary(service=...) and check that it shows the fault. If it shows no change, check your next \
+suspect instead. In submit's reasoning, cite the call that shows the fault in your top candidate.
+5. Call submit with 5 to 10 candidates ranked most likely first. Each candidate is a service from \
 candidate_services or a <service>_<indicator> metric name such as cartservice_cpu; the indicator \
 (cpu, mem, diskio, socket, latency, ...) says what kind of fault you believe it is, so name the \
 metric that best shows the fault first.
