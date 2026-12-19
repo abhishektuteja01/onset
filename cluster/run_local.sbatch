@@ -21,13 +21,15 @@ UV=~/.local/bin/uv
 WORK=/tmp/$USER-onset-$SLURM_JOB_ID
 export UV_CACHE_DIR=/tmp/$USER-uvcache HF_HOME=/tmp/$USER-hf UV_PROJECT_ENVIRONMENT=$WORK/.venv
 mkdir -p $WORK "$ONSET/runs" && rsync -a --exclude .venv "$ONSET/" $WORK/ && cd $WORK || exit 1
-save_runs() { rsync -a $WORK/runs/ "$ONSET/runs/" 2>/dev/null; }
+ENV=/tmp/$USER-vllm-$SLURM_JOB_ID
+# save runs, then free node /tmp: per-job venvs left behind filled a shared node's disk (12718040)
+save_runs() { rsync -a $WORK/runs/ "$ONSET/runs/" 2>/dev/null && rm -rf $WORK $ENV; }
 trap save_runs EXIT TERM  # also on the time limit: finished runs survive, a rerun skips them
 $UV sync -q --frozen || { echo "SYNC_FAILED"; exit 1; }
 eval "$($UV run -q onset serve-env --model "$NAME")" || { echo "BAD_MODEL $NAME"; exit 1; }
 echo "NODE $(hostname) MODEL=$MODEL PARSER=$PARSER REASONING_PARSER=$REASONING_PARSER ARGS=$*"
 nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader
-ENV=/tmp/$USER-vllm-$SLURM_JOB_ID LOG=$HOME/onset_jobs/vllm-$SLURM_JOB_ID.log  # kept after the job ends
+LOG=$HOME/onset_jobs/vllm-$SLURM_JOB_ID.log  # kept after the job ends
 mkdir -p $HOME/onset_jobs
 $UV venv -q --python 3.12 $ENV
 $UV pip install -q --python $ENV/bin/python "$VLLM_SPEC" --torch-backend=$TORCH_BACKEND || { echo "INSTALL_FAILED"; exit 1; }
