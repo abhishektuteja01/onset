@@ -7,14 +7,15 @@ This file explains what the project is, how each part works, what we have measur
 ## Status and next step
 
 - **Done:** step 8: every agent on the test split (section 7.4).
-- **Next:** step 9: error analysis done; tool fixes in (D-014). Re-run Opus, Haiku, Sonnet and Qwen3.5-9B on the 57 on-call dev cases (3 runs, old runs kept as `<model>@v1`), compare paired with the baseline, then decide on a prompt change for Sonnet's skipped suspects.
+- **Next:** step 9: tool fixes measured on dev (section 7.5). Decide the rest of step 9 (a prompt change for unbacked answers, or none), then re-run every agent on the test split with the new tools (rule 5).
 - **Open issues:**
   - Sonnet stops early: 4–7 calls, never checks suspects in 12 of 20 oracle cases, and ranks the `redis_diskio` decoy first in 11. Fix in step 9 with a change that helps every model.
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
+  - `onset views --modes widedelay` alone overwrites `oncall-<ds>.alerts.csv` with only the wide-delay column; build wide delay together with on-call.
   - Early false alarms are skipped, not shown (D-005). On OB the rebuild counted 2 early detector firings; on TT test the detector fired before the fault in 76 of 90 cases (68 services). Real on-call shows them; try that later.
   - Evidence check v2: count callers' spans to the root (a delay shows there, not on the root's own spans), and set a minimum request count for trace rows (some p90s rest on 19 requests).
   - Hand-check evidence check v1 on 10 TT runs (rule 6) before trusting the "backed" share there.
-  - The 20-turn limit counts turns, not calls: the forced submit came at the limit in 63% of gpt-oss test runs, 53% of 9B and 20% of 35B-A3B (section 7.4). Look at it in step 9, on dev.
+  - The 20-turn limit counts turns, not calls (forced in 63% of gpt-oss test runs); on dev it was never the main cause of a failure (section 7.5).
   - Qwen3.5-9B: 17 test runs never submitted, all TT; 8 wide-delay ones stop after 2–3 calls. Read them in step 9.
 
 ## Contents
@@ -376,6 +377,26 @@ On-call by system: Opus 0.85 / 0.92 / 0.79 (OB / SS / TT), Qwen3.5-9B 0.36 / 0.4
 - **Bigger open models do not beat the 9B.** On-call only, 3 runs each (882 runs, 2.3 H200-hours with setup; gpt-oss at medium reasoning effort, Qwen3.5-35B-A3B thinking off): 35B-A3B − 9B +0.02 [−0.03, +0.07], gpt-oss − 9B −0.00 [−0.05, +0.05], Haiku − gpt-oss +0.24 [+0.17, +0.30], Haiku − 35B-A3B +0.21 [+0.15, +0.27]. 35B-A3B − Sonnet +0.06 [+0.01, +0.11]; gpt-oss − Sonnet +0.03 [−0.02, +0.09]. 6 runs never submitted (4 gpt-oss, 2 35B-A3B), all because every forced submit named a metric that is not a candidate.
 - **The 20-turn limit binds the local models.** It counts turns, not calls, and the forced submit came at the limit in 63% of gpt-oss runs (one call per turn, 18.8 calls), 53% of 9B runs and 20% of 35B-A3B runs (several calls per turn). Look at this in step 9.
 - **Sonnet stays lazy:** 6.5 calls per case, and half its correct on-call answers skip the root's own data. Opus and Haiku back every correct answer. The evidence check is hand-checked on OB only so far (rule 6), so the "backed" share on TT is provisional.
+
+### 7.5 Step 9: error analysis and tool fixes (dev split)
+
+Error analysis of the 256 failed on-call dev runs (Opus, Haiku, Sonnet, Qwen3.5-9B; 3 runs on 57 cases). One-cause-per-run agent labels failed a blind second labeller (9 of 30 agree), so failures were sorted by script facts instead, with two blind labellers only on the 53 runs that saw the fault in the root's data and still missed (agreement on causes: kappa 0.85–0.89 for "noise story" and "blamed a neighbour").
+
+- **The metric ranking decided most outcomes.** With the root's fault metric in the ranking's top 5, Opus and Haiku scored 0.97; with it missing, 0.58 and 0.21. BARO-scored near-flat series (`redis_diskio`, `session-db_diskio`) scored 10k–40k and buried slow faults.
+- **Per model:** Sonnet never pulled a root that was on screen in 57 runs; Haiku pulled the root but not the fault's metric in 27; the 9B saw the change and still ranked something else first in 39 (noise story 20, blamed a caller 12). The 20-turn limit was never the main cause.
+
+Fixes (D-014): range-scaled ranking with a per-service list, p50-aware `trace_summary`, `before_pivot` key names. Same 57 dev cases, 3 runs, paired with the old runs (`<model>@v1`); 684 new runs, $26 API-equivalent, 0.8 H200-hours:
+
+| Model | Old AC@1 | New AC@1 | New − old (paired) | AC@3 old → new | Calls old → new | Correct answers backed |
+|---|---|---|---|---|---|---|
+| Opus 5.5 | 0.88 | 0.96 [0.91, 1.00] | +0.09 [+0.04, +0.15] | 0.90 → 0.96 | 11.4 → 8.4 | 0.98 |
+| Haiku 5.5 | 0.65 | 0.91 [0.84, 0.97] | +0.26 [+0.16, +0.36] | 0.72 → 0.93 | 19.6 → 17.8 | 1.00 |
+| Sonnet 5.5 | 0.47 | 0.84 [0.75, 0.92] | +0.37 [+0.25, +0.50] | 0.61 → 0.90 | 6.3 → 5.3 | 0.31 |
+| Qwen3.5-9B (base) | 0.50 | 0.80 [0.70, 0.89] | +0.30 [+0.19, +0.42] | 0.73 → 0.88 | 29.1 → 29.2 | 0.99 |
+| New ranking alone (no LLM, offline) | 0.30 | 0.70 | – | – | – | – |
+
+- **Every agent gains, weak ones most.** Caveat: dev also drove the error analysis, so part of the gain may not carry over; the test split decides. The settings were picked on train.
+- **The ranking now does much of the work:** the ranking alone puts the root service first in 0.70 of cases. Sonnet's correct answers are backed by the root's own data in only 31%: it reads the answer off the ranking.
 
 ## 8. Build plan
 
