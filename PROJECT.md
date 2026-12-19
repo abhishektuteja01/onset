@@ -6,17 +6,15 @@ This file explains what the project is, how each part works, what we have measur
 
 ## Status and next step
 
-- **Done:** step 8: every agent on the test split (section 7.4).
-- **Next:** finish step 9: re-run every agent on the test split with the D-014 tools and D-015 prompt (rule 5); keep the old test runs as `<model>@v1`. GPU models first; Claude when the subscription allows.
+- **Done:** step 9: error analysis, tool and prompt fixes, every agent re-run on test (section 7.5).
+- **Next:** step 10: collect teacher runs (Opus and Haiku) on training cases.
 - **Open issues:**
-  - Sonnet stops early: 4–7 calls, never checks suspects in 12 of 20 oracle cases, and ranks the `redis_diskio` decoy first in 11. Fix in step 9 with a change that helps every model.
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - `onset views --modes widedelay` alone overwrites `oncall-<ds>.alerts.csv` with only the wide-delay column; build wide delay together with on-call.
   - Early false alarms are skipped, not shown (D-005). On OB the rebuild counted 2 early detector firings; on TT test the detector fired before the fault in 76 of 90 cases (68 services). Real on-call shows them; try that later.
   - Evidence check v2: count callers' spans to the root (a delay shows there, not on the root's own spans), and set a minimum request count for trace rows (some p90s rest on 19 requests).
   - Hand-check evidence check v1 on 10 TT runs (rule 6) before trusting the "backed" share there.
-  - The 20-turn limit counts turns, not calls (forced in 63% of gpt-oss test runs); on dev it was never the main cause of a failure (section 7.5).
-  - Qwen3.5-9B: 17 test runs never submitted, all TT; 8 wide-delay ones stop after 2–3 calls. Read them in step 9.
+  - The 20-turn limit counts turns, not calls (forced in 63% of gpt-oss step 8 test runs); on dev it was never the main cause of a failure (section 7.5).
 
 ## Contents
 
@@ -378,7 +376,7 @@ On-call by system: Opus 0.85 / 0.92 / 0.79 (OB / SS / TT), Qwen3.5-9B 0.36 / 0.4
 - **The 20-turn limit binds the local models.** It counts turns, not calls, and the forced submit came at the limit in 63% of gpt-oss runs (one call per turn, 18.8 calls), 53% of 9B runs and 20% of 35B-A3B runs (several calls per turn). Look at this in step 9.
 - **Sonnet stays lazy:** 6.5 calls per case, and half its correct on-call answers skip the root's own data. Opus and Haiku back every correct answer. The evidence check is hand-checked on OB only so far (rule 6), so the "backed" share on TT is provisional.
 
-### 7.5 Step 9: error analysis and tool fixes (dev split)
+### 7.5 Step 9: error analysis, tool and prompt fixes
 
 Error analysis of the 256 failed on-call dev runs (Opus, Haiku, Sonnet, Qwen3.5-9B; 3 runs on 57 cases). One-cause-per-run agent labels failed a blind second labeller (9 of 30 agree), so failures were sorted by script facts instead, with two blind labellers only on the 53 runs that saw the fault in the root's data and still missed (agreement on causes: kappa 0.85–0.89 for "noise story" and "blamed a neighbour").
 
@@ -408,3 +406,258 @@ Then a prompt step before submit (D-015): check the top suspect's own data and c
 | Qwen3.5-9B (base) | 0.80 → 0.78 | −0.02 [−0.06, +0.02] | 0.99 → 0.99 | −0.02 [−0.06, +0.02] |
 
 - **Concrete advice works where general advice did not.** The old prompt already said not to trust one ranking; Sonnet ignored it. A named check with a named tool moved Sonnet's backed share from 31% to 80%, and cost the others nothing.
+
+**On the test split** (rule 5): every agent re-run with the D-014 tools and D-015 prompt, paired per case with its step 8 runs (`<model>@v1`). 147 on-call and wide-delay cases, 150 oracle; on-call 3 runs, oracle and wide delay 3 runs for the 9B and 1 for Claude. 4,428 runs, $147 API-equivalent (Opus $106, Sonnet $36, Haiku $5), 5.7 H200-hours. BARO and the prior are unchanged (0.32 and 0.08 on-call).
+
+| Model | On-call old → new | On-call paired | Oracle old → new | Wide delay old → new | On-call AC@3 | On-call correct answers backed |
+|---|---|---|---|---|---|---|
+| Opus 5.5 | 0.83 → **0.92** [0.87, 0.95] | +0.09 [+0.05, +0.13] | 0.99 → 1.00 | 0.78 → 0.82 | 0.87 → 0.94 | 0.99 |
+| Haiku 5.5 | 0.72 → **0.90** [0.85, 0.94] | +0.18 [+0.13, +0.24] | 0.97 → 0.97 | 0.65 → 0.86 | 0.78 → 0.93 | 1.00 |
+| Sonnet 5.5 | 0.45 → **0.83** [0.77, 0.89] | +0.38 [+0.31, +0.46] | 0.74 → 0.93 | 0.39 → 0.66 | 0.57 → 0.88 | 0.56 → 0.86 |
+| Qwen3.5-9B (base) | 0.49 → **0.77** [0.70, 0.83] | +0.28 [+0.21, +0.35] | 0.79 → 0.89 | 0.39 → 0.58 | 0.63 → 0.88 | 1.00 |
+| gpt-oss-120b | 0.48 → **0.76** [0.70, 0.83] | +0.28 [+0.21, +0.36] | – | – | 0.61 → 0.88 | 0.93 |
+| Qwen3.5-35B-A3B | 0.51 → **0.76** [0.69, 0.82] | +0.25 [+0.18, +0.32] | – | – | 0.66 → 0.87 | 1.00 |
+
+- **The dev gains held on test,** cases nothing was tuned on. Every on-call gain's CI is above zero; the order matches dev.
+- **The on-call drop mostly closed.** Oracle minus on-call is now 0.08 for Opus, 0.07 for Haiku and 0.12 for the 9B (was 0.16, 0.25 and 0.30). Wide delay still costs the weaker agents most (Sonnet 0.66, 9B 0.58).
+- **Size no longer orders the open models:** the 9B, gpt-oss-120b and the 35B MoE tie at 0.76–0.77. The 9B trails Haiku by 0.13 on-call and 0.28 on wide delay: the gap training has to close. No-submits for the 9B fell from 17 to 11 of 1,332 runs.
+
+## 8. Build plan
+
+About three weeks of focused work, in 16 steps. Each step lists what it teaches and the decision it needs, with Claude's pick. Each phase ends with something that runs and can be shown. Phase 3 is the most likely to run long.
+
+Every step runs the same way:
+1. Claude explains the step and its choices, and gives a pick.
+2. You decide.
+3. Claude builds it.
+4. You both read the results.
+5. The decision goes in `DECISIONS.md` if it matters.
+6. You explain the step back in a few sentences.
+
+### Phase 0: the 1-day check (done)
+
+Leak audit, oracle and on-call views, the MCP server, and Claude and Qwen runs on 20 cases. Results are in section 7.
+
+### Phase 1: make the exam fair and solid (about 5 days)
+
+1. **Tidy the code.** Move `pilot/` into an `onset/` package, with settings in `configs/`, without changing how it behaves. Fix the open issues listed in Status.
+   - Learn: how an AI project is laid out, and why settings stay out of logic.
+   - Decide: the layout. *Pick: one package with env, tools, agents, eval, train and app parts.*
+2. **Build the real detector page** for faults users don't feel (D-005).
+   - Learn: how monitoring alerts work: baselines, thresholds and false alarms.
+   - Decide: what it watches, how sensitive it is, and whether false alarms before the fault are skipped or shown. *Pick: watch every service's metrics, fire when several move together, and keep skipping false alarms for now.*
+   - Also measure how much the alert delay gives away, with no model runs: (a) a fixed-guess baseline, BARO with the pivot at "alert minus the median delay"; (b) where the pilot agents' pivot moves landed, against the true start and against that fixed guess.
+3. **Add two arms on the same cases, in one batch of Claude runs.**
+   - Exact start, on-call window: if scores drop here too, part of the on-call drop comes from seeing less data, not only from the hidden start.
+   - Wide delay: the page fires 1 to 8 minutes after the fault instead of about 2 to 4. If scores hold, agents find the start from the data; if they drop, they were leaning on "the fault is a few minutes before the page". The page is placed at the true start plus a random 1–8 min, and the window starts 10–12 min before it, so at least 2 min of normal data comes before the fault.
+   - Both arms draw from their own random stream, so the on-call view does not move. Compare on the cases all arms share (18: `re2-ob-0021`'s start falls outside its on-call window). Haiku and Opus re-run on-call too: 114 runs, about $7.70 API-equivalent at pilot prices.
+   - Learn: changing one thing at a time to find what causes an effect (an ablation).
+   - Decide: nothing.
+4. **Export RE2-SS and RE2-TT** and run the leak audit on each system.
+   - Learn: data leakage, meaning how answers sneak into a test.
+   - Decide: RE2 only, or RE1 as well (375 more cases, metrics only)? *Pick: RE2 only for now.*
+5. **Freeze the train/test split (done, D-012).**
+   - Learn: why only unseen cases give an honest score, and how shortcuts like the 5-service pattern push it up.
+   - Decided: all of Train Ticket plus one repeat per (fault, service) cell of OB and SS is test; the rest splits into dev and train.
+6. **Build evidence check v1 and the results store (done, D-013).** Compare the check with a hand check on 10 runs. Store every result in DuckDB, with one command that rebuilds every table.
+   - Learn: graders and verifiers, the part training depends on.
+   - Decide: how strict the check is. *Pick: the run looked at the root service's own data, and that data shows a change.*
+
+*Phase 1 is done when* the leak audit is clean on every view, the split is frozen and written down, and one command rebuilds every table.
+
+### Phase 2: measure everyone (about 3 days)
+
+7. **Pick the small model with a bake-off (done, D-008).** Run 4 untrained candidates on the 60 dev cases (never the test split), oracle and on-call, with the same tools and scoring: Qwen3-4B-Instruct-2507 (the pilot model), Qwen3.5-4B, Qwen3.5-9B and Gemma 4 E4B. GPU time only, no Claude usage.
+   - Learn: choosing a model on your own task, not on public leaderboards, and why picking on test cases inflates the final score.
+   - Decide: which model to train (D-008), weighing score against GPU cost per case and room for GRPO on one H200; and whether a larger MoE model (Qwen3.5-35B-A3B or Gemma 4 26B-A4B) joins step 8 as an untrained baseline. *Pick: the best dense model that leaves room for GRPO; add the MoE as a baseline only.*
+8. **Run every agent on the test split (done).** That means BARO, the no-telemetry prior, Haiku, Sonnet, Opus, the picked base model, and the MoE baselines gpt-oss-120b and Qwen3.5-35B-A3B (on-call only): three arms, three runs each, recording cost, time and tokens.
+   - Learn: evals, confidence intervals, and trade-offs between cost and speed.
+   - Decide: which models, and how many runs. More runs give surer numbers but use more of the Claude subscription. *Pick: all of the above, three runs.*
+9. **Read the failed dev runs (done)** and sort them by cause. Then fix the prompt and tools, and re-run on the same dev cases. Never tune on test runs (rule 3).
+   - Learn: error analysis, the skill the job uses most.
+   - Decide: which fixes to make. *Rule: a fix must help every agent, so the comparison stays fair.*
+
+*Phase 2 is done when* there is a baseline table with confidence intervals, a written list of failure causes, and a score for the trained model to beat.
+
+### Phase 3: train the small model (about 7 days)
+
+10. **Collect teacher runs.** Run Opus and Haiku on training cases, with several alert offsets each, and keep the runs that are correct and supported.
+   - Learn: what makes training data good.
+   - Decide: how many runs, and what counts as good. *Pick: correct and supported only, a few hundred runs.*
+11. **Fine-tune the picked model with LoRA on those runs (SFT)** on the cluster, then evaluate it.
+    - Learn: fine-tuning, LoRA, and GPU jobs on Slurm.
+    - Decide: when it is good enough to move on. *Pick: when it clearly beats the base model on the dev split (never the test split).*
+12. **Run GRPO** with TRL and vLLM. Save checkpoints that let a run resume across 8-hour jobs, and read sample runs at every eval.
+    - Learn: reinforcement learning, reward design, and reward hacking.
+    - Decide: the reward recipe (credit for service, fault type and evidence; the tool-call budget) and the group size. *Pick: start from the draft in section 4.6, with groups of 8.*
+13. **Final exam:** base vs SFT vs SFT + GRPO vs Claude, on the test split.
+    - Learn: how to report a result honestly, including a small one.
+    - Decide: which model the app uses. *Pick: the best score per dollar.*
+
+*Phase 3 is done when* the trained model beats the base model on the test split with confidence intervals that do not overlap, and its cost per case is reported next to Haiku and Opus. A small or zero gain from RL is reported as it is.
+
+### Phase 4: the app and shipping (about 5 days)
+
+14. **Build the on-call app** with LangGraph: a page goes in, the agent investigates, and an incident note comes out.
+    - Learn: agent frameworks, and how to turn a model into a product.
+    - Decide: what the note shows, and which model runs it. *Pick: root cause, evidence, confidence and next step; the trained Qwen by default, with Claude as a setting.*
+15. **Add tracing and the CI eval gate,** and make the MCP server installable in Claude Code and Claude Desktop.
+    - Learn: observability, and how to test AI systems automatically.
+    - Decide: what blocks a pull request. *Pick: any leak, or a drop in the replay score.*
+16. **Write it up.** README results with charts, a short write-up, an upstream pull request adding on-call mode to RCAEval, and the LinkedIn post.
+    - Learn: how to present results so others trust them.
+    - Decide: the headline claim. *Pick: the strongest claim the numbers support, with n and cost beside it.*
+
+*Phase 4 is done when* someone new can run a case from the README alone, and CI fails a pull request that leaks the fault start or lowers the replay score.
+
+## 9. Repo map
+
+```
+CLAUDE.md            rules for Claude Code sessions in this repo
+PROJECT.md           this guide
+DECISIONS.md         the design choices that matter, and why
+HPC.md               how to use the Explorer cluster: rules, setup, procedures
+README.md            the short public version
+pyproject.toml       dependencies (uv); RCAEval comes from third_party/
+configs/default.toml every setting: cases, seed, split, alert rule, window, models, paths
+configs/split.toml   the frozen train/dev/test case ids (D-012); case ids only
+onset/
+  cli.py             the one command: uv run onset <audit|views|split|run|run-local|local-check|serve-env|score|shortcut>
+  config.py          loads the settings file
+  env/               the exam: alerts.py (alert rule, detector), views.py (oracle + on-call views),
+                     audit.py (leak audit of the export, built views and the split)
+  tools/             what the agent calls: toolkit.py (window, pivot), mcp_server.py (logs every call)
+  agents/            prompts.py, claude.py (claude -p), local.py (vLLM models + local-check), baro.py
+  eval/              the only code that reads answers: answers.py, cases.py (picks cases), split.py (builds the split),
+                     evidence.py (evidence check), prior.py (no-telemetry prior), score.py (grades, rebuilds the DuckDB store)
+tests/               edge cases, leak checks, and equivalence with the phase 0 pilot
+cluster/
+  run_local.sbatch   serves a [[local.models]] model with vLLM and runs `onset run-local` next to it
+  serve_qwen.sbatch  serves one model for a quick check (settings from the environment)
+  sync.sh            pushes code to Explorer and pulls runs back, through the xfer node
+```
+
+Not in git (rebuilt from the steps in section 10):
+
+```
+third_party/RCAEval/ benchmark code, pinned at commit 3c3e25f (v1.12.3)
+data/                raw RCAEval data (RE2-OB is 8.1 GB)
+agent_tasks/         blind export and the answers file
+views/               oracle and on-call views (hard links into agent_tasks/)
+runs/onset.duckdb    results store, rebuilt from the run folders by `onset score`
+runs/<mode>-<model>/  config.toml (the settings used), then one folder per case:
+                     prediction.json, calls.jsonl, results.jsonl, submission.json,
+                     stdout.json, stderr.txt (Claude), trajectory.jsonl (Qwen)
+```
+
+Phase 3 adds `onset/train/` and phase 4 adds `onset/app/`.
+
+## 10. Running it
+
+Setup, from the repo root:
+
+```bash
+git clone https://github.com/phamquiluan/RCAEval third_party/RCAEval
+git -C third_party/RCAEval checkout 3c3e25f
+uv sync
+uv run rcaeval-agent export --dataset re2-ob --out agent_tasks   # downloads RE2-OB (8.1 GB, about 10 min)
+```
+
+Build, check, run, score:
+
+```bash
+uv run onset views                  # builds both views
+uv run onset audit                  # leak audit over all 90 cases, then the built views
+uv run onset run                    # Claude models in configs/default.toml, plus BARO
+uv run onset score                  # prints tables, rebuilds runs/onset.duckdb
+uv run pytest
+```
+
+The test split (step 8):
+
+```bash
+uv run onset views --split test --modes oracle oncall widedelay
+uv run onset audit --split test --modes oracle oncall widedelay
+uv run onset prior --split test                                   # no-telemetry prior, free
+uv run onset run --split test --batch 1/4 --limit 1 --modes oncall   # smoke test: 1 case per system
+uv run onset run --split test --modes oncall --runs 3              # finished runs are skipped
+```
+
+Local models on the cluster (details in the local, git-ignored `HPC.md`):
+
+```bash
+cluster/sync.sh push                                             # code to /scratch via the xfer node
+ssh explorer 'sbatch -p gpu-short /scratch/$USER/onset/cluster/run_local.sbatch qwen35-9b --modes oncall --runs 3'
+cluster/sync.sh pull dev && uv run onset score                   # runs back, then grade
+```
+
+The job installs vLLM on the node, serves the model on its own port, runs `local-check`, then `run-local`, and copies runs back even when it is cancelled.
+
+Runs resume: a case that already has a `prediction.json` is skipped.
+
+## 11. Compute
+
+- **Mac:** data prep, Claude runs, scoring. Claude runs use the subscription, and full eval runs use up its limits, so run them on purpose.
+- **Explorer (Northeastern HPC):** vLLM serving and training.
+  - Partitions: `gpu` (up to 8 hours, up to 4 GPUs per user), `gpu-short` (2 hours, up to 2 GPUs), `gpu-interactive`. The H200 (141 GB) is the best GPU on Explorer; A100s and older cards also exist.
+  - The driver is 570.86.15 (CUDA 12.8). The vLLM 0.32.0+cu129 wheel runs every local model (set in `[local]`).
+  - Install vLLM on the node's local `/tmp` inside the job. The shared scratch disk is too slow.
+  - The cluster's `http_proxy` catches `localhost`. Use `curl --noproxy "*"` for local checks.
+  - Cancel jobs by job id: `scancel <jobid>`.
+- **Training budget:** a 9B model with LoRA fits one H200; GRPO rollouts are about 6× slower than a 4B model's. Runs longer than 8 hours need checkpoints that resume.
+
+## 12. Risks
+
+| Risk | What we do about it |
+|---|---|
+| The model learns the "only 5 services" pattern instead of the skill | Report the no-telemetry prior; test on a held-out system where the pattern does not carry over |
+| Small samples make claims noisy | Use all 270 RE2 cases, three runs, and confidence intervals |
+| RL adds little at 9B; published gains are about 1–8 points | SFT warm start first; report the gain as it is; the environment and evals carry the project either way |
+| Reward hacking: plausible guesses without evidence | The evidence check is part of the reward; read sample runs at every eval |
+| Generated alerts look unrealistic | The rule follows Prometheus defaults; report results by alert type |
+| Cluster limits: 8-hour cap, queues, the CUDA 12.8 pin | Checkpoint and resume; keep jobs short; stay on the pinned vLLM wheel |
+| Claude subscription limits | Measure usage before big runs; run full evals sparingly |
+| Disk space | RE2-OB alone is 8.1 GB; check free space before exporting SS and TT |
+
+## 13. Open questions
+
+1. **Reward weights** and the tool-call budget.
+2. **RE1 and RE3.** RE1 (375 metrics-only cases) could add training volume. RE3 (code-level faults) could be a harder stretch test.
+3. **False alarms before the fault.** Skipped and counted for now. Real on-call gets them; show them as extra pages later?
+4. **Waiting for data.** Should the agent be able to wait for more telemetry after the page? That would make the task longer-horizon.
+
+## 14. Related work
+
+We do not claim to be first. These are the closest pieces of work and how Onset differs:
+
+| Work | What it did | How Onset differs |
+|---|---|---|
+| Hussain & Farrukh (Research Square, Oct 2026) | Shifting the onset by ±120 s broke statistical methods and a single-call LLM pipeline (0.87 → 0.27) | Tool-using agents; alert time from a monitoring rule instead of a fixed shift; a trained model |
+| OpenRCA 2.0 | Re-runs the queries an agent cites as evidence | Evidence check over RCAEval's tools; used in the reward |
+| Cloud-OpsBench | Measures answers that are correct but not supported | Same idea, applied in on-call mode and to training |
+| ThinkFL | GRPO-trained 3B model for root-cause analysis | Trained and tested without the leaked onset |
+| arXiv 2611.02416 | Qwen3-4B trained with DPO for root-cause analysis | GRPO with an evidence-gated reward; on-call mode |
+| OmniSRE | 27B model trained with RL on RCAEval (README only) | Small model, public method, honest test |
+| Buljić (arXiv 2609.27069) | With only 5 faulted services, a model with no telemetry reaches Avg@5 0.488 | We report that prior and test on a held-out system |
+| Resolve AI SRE-1 (Nov 2026) | 27B model for SRE work, trained with RL only | Open, reproducible, small |
+
+## 15. Words used here
+
+- **On-call:** the engineer whose turn it is to respond when something breaks.
+- **Page / alert:** the message a monitoring rule sends when a signal crosses a threshold.
+- **Root cause:** the service where the fault started, and what kind of fault it is.
+- **Fault injection:** breaking a service on purpose (CPU hog, memory leak, network delay, packet loss, disk load, socket faults) to create a case with a known answer.
+- **Onset:** the moment the fault starts. Hidden from the agent in on-call mode.
+- **Pivot:** the point in time the tools use to split "before" from "after".
+- **p90 latency:** the response time that 90% of requests beat.
+- **Telemetry:** metrics, logs and traces together.
+- **BARO:** a statistical method that ranks series by how much they changed after a point in time.
+- **ReAct:** the basic agent loop: think, call a tool, read the result, repeat.
+- **MCP (Model Context Protocol):** a standard way to give any AI app a set of tools.
+- **SFT (supervised fine-tuning):** training a model to copy example answers.
+- **GRPO:** a reinforcement-learning method that compares a group of attempts at the same task and pushes the model toward the better ones.
+- **LoRA:** training a small add-on to the model instead of all its weights. Cheaper and faster.
+- **vLLM:** a fast server for running open models.
+- **LangGraph:** a framework for building agents as graphs of steps.
+- **AC@k:** the share of cases where the root cause is in the top k answers.
+- **Reward hacking:** when a model finds a way to score well without doing the real task.
