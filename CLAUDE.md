@@ -72,6 +72,7 @@ uv run pytest                       # tests; data-dependent ones skip without vi
 - `CaseToolkit.__init__` reads `task["inject_time"]`, which the views drop. `OnCallToolkit` sets itself up and must not call `super().__init__`.
 - `data/`, `agent_tasks/` and `views/` are links to `/Volumes/General/onset-data/` on the external drive (the laptop disk is too small). Plug the drive in before any command; hard links only work within one drive, so keep all three there.
 - `rcaeval-agent export --data-root X` turns the download off. Leave it out on a first export.
-- Claude runs use the subscription. Full eval runs use up its limits, so run them on purpose, not as quick checks.
+- Claude runs use the subscription. Full eval runs use up its limits, so run them on purpose, not as quick checks. When the limit hits, the rest of the batch fails in about 2 s each (`exit_1`, $0, no prediction); after the reset, run the same command again: it retries only the failed runs.
+- Old runs are kept by renaming the folder: `<mode>-<model>@v1` (step 8 tools and prompt), `@v2` (dev, D-014 tools only); the plain name is current. `onset score` reads the model as everything after the first `-`. Filter dev results by `"set"='dev'`, not `split` (pilot runs also say `split='dev'`).
 - Explorer (cluster): read `HPC.md` before any GPU work. Transfers go through the xfer node, big files through Open OnDemand; no heavy work on the login node; `/scratch` is purged monthly, so pull runs right away; IdleBot cancels a GPU job idle for 1 h.
 - The phase 0 pilot scripts are gone; `git checkout phase0` restores them. `tests/test_equivalence.py` proves the package reproduces their tool results and scores.
