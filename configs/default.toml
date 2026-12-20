@@ -6,6 +6,7 @@ agent_tasks = "agent_tasks"   # blind export from `rcaeval-agent export` (holds 
 views = "views"               # oracle and on-call views built by `onset views`
 runs = "runs"                 # one folder per <mode>-<model>, one subfolder per case
 split = "configs/split.toml"  # frozen train/dev/test case ids, written once by `onset split`
+sft = "runs/sft"              # SFT transcripts from teacher runs (`onset sft-data`): train.jsonl, manifest.csv
 
 [cases]
 dataset = "re2-ob"
@@ -138,6 +139,12 @@ tool_parser = "gemma4"                 # to confirm on the first Gemma job
 reasoning_parser = "gemma4"
 sampling = { temperature = 1.0, top_p = 0.95, top_k = 64 }
 think_sampling = { temperature = 1.0, top_p = 0.95, top_k = 64 }
+
+# Step 10 teacher runs (D-016). `onset sft-data` keeps train-split runs of these models and modes that are
+# correct, supported, submitted, and within [local] max_steps turns. Only the train split is ever read (rule 3).
+[sft]
+teachers = ["haiku", "opus"]
+modes = ["oncall", "widedelay"]
 
 [baro]
 top_k = 10

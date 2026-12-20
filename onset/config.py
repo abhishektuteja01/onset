@@ -21,11 +21,16 @@ def dump(cfg):
     return Path(cfg["source"]).read_text()
 
 
-def scoped(cfg, split, dataset):
-    """Settings for one split's cases of one system: views under views/<split>/, runs under runs/<split>/<dataset>/."""
-    paths = cfg["paths"]
-    return {**cfg, "paths": {**paths, "views": paths["views"] / split, "runs": paths["runs"] / split / dataset},
-            "cases": {**cfg["cases"], "dataset": dataset}, "set": split}
+def scoped(cfg, split, dataset, seed=None):
+    """Settings for one split's cases of one system: views under views/<split>/, runs under runs/<split>/<dataset>/.
+
+    A seed other than [cases] seed is a view variant (new page phase, window and wide delay for the same cases):
+    views/<split>/s<seed>/, runs/<split>/s<seed>/<dataset>/. The default seed keeps the plain paths.
+    """
+    paths, seed = cfg["paths"], cfg["cases"]["seed"] if seed is None else seed
+    sub = "" if seed == cfg["cases"]["seed"] else f"s{seed}"
+    return {**cfg, "paths": {**paths, "views": paths["views"] / split / sub, "runs": paths["runs"] / split / sub / dataset},
+            "cases": {**cfg["cases"], "dataset": dataset, "seed": seed}, "set": split}
 
 
 def load_split(cfg):

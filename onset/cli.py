@@ -1,4 +1,4 @@
-"""The one command: uv run onset <audit|views|split|run|prior|run-local|local-check|serve-env|score|shortcut> [--config path]."""
+"""The one command: uv run onset <audit|views|split|run|prior|run-local|local-check|serve-env|score|shortcut|sft-data> [--config path]."""
 
 import argparse
 import json
@@ -13,17 +13,17 @@ def save_config(cfg, out_dir):
     (out_dir / "config.toml").write_text(config.dump(cfg))
 
 
-def split_sets(cfg, split, datasets=None):
-    """(dataset, scoped settings, case ids) for each system with cases in this split."""
+def split_sets(cfg, split, datasets=None, seed=None):
+    """(dataset, scoped settings, case ids) for each system with cases in this split; seed picks a view variant."""
     ids = config.load_split(cfg)[split]
-    return [(ds, config.scoped(cfg, split, ds), ids[ds]) for ds in datasets or ids if ids.get(ds)]
+    return [(ds, config.scoped(cfg, split, ds, seed), ids[ds]) for ds in datasets or ids if ids.get(ds)]
 
 
 def cmd_audit(cfg, a):
     from onset.env.audit import audit_raw, audit_split, audit_views
 
     if a.split:  # a split's views, every system in it
-        bad = [p for ds, c, _ in split_sets(cfg, a.split, a.dataset and [a.dataset])
+        bad = [p for ds, c, _ in split_sets(cfg, a.split, a.dataset and [a.dataset], a.seed)
                for p in audit_views(c, a.modes)]
         if bad:
             raise SystemExit(1)
@@ -60,7 +60,7 @@ def cmd_views(cfg, a):
     from onset.eval.cases import pick_cases
 
     if a.split:  # every case of the split, per system, under views/<split>/
-        sets = split_sets(cfg, a.split, a.dataset and [a.dataset])
+        sets = split_sets(cfg, a.split, a.dataset and [a.dataset], a.seed)
     else:  # the pilot cases, under views/
         sets = [(cfg["cases"]["dataset"], cfg, pick_cases(cfg))]
     for ds, c, cases in sets:
@@ -79,7 +79,7 @@ def cmd_run(cfg, a):
     models, modes, workers = a.models or c["models"], a.modes or c["modes"], a.workers or c["workers"]
     jobs = []
     if a.split:  # a split's views, per system; runs/<split>/<ds>/<mode>-<model>/r<k>/<case>
-        sets = split_sets(cfg, a.split, a.dataset and [a.dataset])
+        sets = split_sets(cfg, a.split, a.dataset and [a.dataset], a.seed)
         picked = batch({ds: ids for ds, _, ids in sets}, *a.batch, cfg["cases"]["seed"]) if a.batch else None
     else:  # the pilot cases: runs/<mode>-<model>/<case>
         sets, picked = [(cfg["cases"]["dataset"], cfg, None)], None
@@ -205,6 +205,23 @@ def cmd_shortcut(cfg, a):
     print(b.round(2).to_string() if len(b) else "no pivot moves in runs/")
 
 
+def cmd_sft_data(cfg, a):
+    from onset.train.sft import write_sft
+
+    rows, out = write_sft(cfg)
+    kept = [r for r in rows if r["drop"] is None]
+    print(f"{len(kept)} of {len(rows)} teacher runs kept -> {out}")
+    by = {}
+    for r in rows:
+        by.setdefault((r["model"], r["drop"] or "kept"), 0)
+        by[(r["model"], r["drop"] or "kept")] += 1
+    for (m, d), n in sorted(by.items()):
+        print(f"  {m:6} {d:16} {n}")
+    think = [r for r in rows if r["thinking_blocks"]]
+    print(f"runs with thinking blocks: {len(think)} of {len(rows)}; "
+          f"with readable thinking text: {sum(1 for r in think if r['thinking_chars'])}")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="onset", description=__doc__)
     ap.add_argument("--config", help="settings file (default: configs/default.toml)")
@@ -214,10 +231,12 @@ def main(argv=None):
     au.add_argument("--dataset", help="exported dataset to audit, e.g. re2-ss (default: [cases] dataset)")
     au.add_argument("--split", help="audit this split's views (views/<split>/) instead of the pilot views")
     au.add_argument("--modes", nargs="+", help="with --split: the modes that were built")
+    au.add_argument("--seed", type=int, help="with --split: a view variant, views/<split>/s<seed>/ (default: [cases] seed)")
     v = sub.add_parser("views", help="build views: the pilot cases, or every case of a split (--split)")
     v.add_argument("--split", choices=["dev", "train", "test"])
     v.add_argument("--dataset", help="with --split: only this system")
     v.add_argument("--modes", nargs="+", help="modes to build (default: all)")
+    v.add_argument("--seed", type=int, help="with --split: a view variant, views/<split>/s<seed>/ (default: [cases] seed)")
     sub.add_parser("split", help="write the train/dev/test split once; afterwards check it is unchanged")
     r = sub.add_parser("run", help="run Claude models and BARO over the views")
     r.add_argument("--models", nargs="+")
@@ -225,6 +244,7 @@ def main(argv=None):
     r.add_argument("--workers", type=int)
     r.add_argument("--split", choices=["dev", "train", "test"], help="run on a split's views instead of the pilot views")
     r.add_argument("--dataset", help="with --split: only this system")
+    r.add_argument("--seed", type=int, help="with --split: a view variant, views/<split>/s<seed>/ (default: [cases] seed)")
     r.add_argument("--runs", type=int, default=1, help="with --split: repeats per case")
     r.add_argument("--batch", type=lambda s: tuple(int(x) for x in s.split("/")), metavar="K/N",
                    help="with --split: only batch K of N (fixed per seed, systems mixed in proportion)")
@@ -250,11 +270,12 @@ def main(argv=None):
     pr.add_argument("--modes", nargs="+", default=["oncall"])
     sub.add_parser("score", help="grade every run, rebuild the runs/onset.duckdb results store")
     sub.add_parser("shortcut", help="how much the alert delay gives away: BARO pivots and agent pivot moves")
+    sub.add_parser("sft-data", help="teacher runs that are correct and supported -> SFT transcripts (run `score` first)")
     a = ap.parse_args(argv)
     cfg = config.load(a.config)
     {"audit": cmd_audit, "views": cmd_views, "split": cmd_split, "run": cmd_run, "run-local": cmd_run_local,
      "local-check": cmd_local_check, "prior": cmd_prior, "serve-env": cmd_serve_env, "score": cmd_score,
-     "shortcut": cmd_shortcut}[a.cmd](cfg, a)
+     "shortcut": cmd_shortcut, "sft-data": cmd_sft_data}[a.cmd](cfg, a)
 
 
 if __name__ == "__main__":

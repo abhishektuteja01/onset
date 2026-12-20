@@ -60,6 +60,8 @@ uv run onset prior --split test     # no-telemetry prior from train-split counts
 uv run onset score                  # grade every run, rebuild runs/onset.duckdb
 uv run onset shortcut               # alert-delay shortcut: BARO at fixed-guess pivot, agent pivot moves
 uv run onset views --split dev      # views for every dev case, under views/dev/
+uv run onset views --split train --seed 2 --modes oncall widedelay   # a view variant, views/train/s2/ (also on audit, run)
+uv run onset sft-data               # train teacher runs → runs/sft/train.jsonl + manifest.csv (run `score` first)
 uv run onset local-check --model X  # PASS/FAIL: vLLM on :8000 answers a tool call
 uv run onset run-local --model X    # a [[local.models]] model on a split (runs/<split>/<ds>/)
 sbatch cluster/run_local.sbatch X [run-local args]   # same, on a GPU node next to its own vLLM

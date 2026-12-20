@@ -7,13 +7,14 @@ import pytest
 
 from onset.agents import claude
 
-OK = json.dumps({"is_error": False, "usage": {}})
+OK = json.dumps({"type": "result", "is_error": False, "usage": {}})
 
 
 @pytest.mark.parametrize("code, stdout, submits, final, stop", [
     (1, "", False, False, "exit_1"),                       # crash, no answer: retry
     (0, "not json", False, False, "bad_output"),           # clean exit, broken output: retry
-    (0, json.dumps({"is_error": True}), False, False, "bad_output"),
+    (0, json.dumps({"type": "result", "is_error": True}), False, False, "bad_output"),
+    (0, json.dumps({"type": "assistant"}), False, False, "bad_output"),  # stream cut before its result line
     (0, OK, False, True, "no_submit"),                     # the model gave no answer: final
     (1, "", True, True, "exit_1"),                         # answered, then crashed: keep the answer
 ])

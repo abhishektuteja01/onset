@@ -51,7 +51,11 @@ def scopes(cfg):
     out = [("pilot", cfg)]
     for split in ("dev", "train", "test"):
         for d in sorted((cfg["paths"]["runs"] / split).glob("*")):
-            if d.is_dir():
+            if not d.is_dir():
+                continue
+            if d.name[:1] == "s" and d.name[1:].isdigit():  # a view variant: runs/<split>/s<seed>/<dataset>/
+                out += [(split, config.scoped(cfg, split, x.name, int(d.name[1:]))) for x in sorted(d.iterdir()) if x.is_dir()]
+            else:
                 out.append((split, config.scoped(cfg, split, d.name)))
     return out
 
@@ -87,8 +91,8 @@ def score_scope(cfg, set_name, split):
                 continue
             task = json.loads(task_file.read_text())
             usage, svcs = p.get("usage") or {}, task["candidate_services"]
-            key = {"set": set_name, "dataset": cfg["cases"]["dataset"], "mode": mode, "model": model,
-                   "case": p["case_id"], "rep": rep}
+            key = {"set": set_name, "dataset": cfg["cases"]["dataset"], "seed": cfg["cases"]["seed"], "mode": mode,
+                   "model": model, "case": p["case_id"], "rep": rep}
             records = None if rec_dir is None else load_records(rec_dir)
             dropped = set(p.get("dropped_seqs") or [])  # results cut on context overflow: the model never saw them
             seen = records and [(c, r) for c, r in records if c["seq"] not in dropped]
@@ -96,7 +100,7 @@ def score_scope(cfg, set_name, split):
                 root_look, passes = (False, False) if c["seq"] in dropped else look(c, r, ans["service"], svcs, ev)
                 calls.append({**key, "seq": c["seq"], "tool": c["tool"], "args": json.dumps(c.get("args") or {}),
                               "ok": c["ok"], "root_look": root_look, "root_change": passes, "ms": c.get("ms")})
-            rows.append({**key, "split": split.get(p["case_id"]), "fault": ans["fault"],
+            rows.append({**key, "dir": str(rec_dir or d), "split": split.get(p["case_id"]), "fault": ans["fault"],
                          "page": page.get(p["case_id"]), "in_ablation": p["case_id"] in common,
                          **score_one(p, ans, svcs),
                          **({} if model in NO_RECORDS else check(seen, ans["service"], svcs, ev)),

@@ -3,6 +3,9 @@
 Each case is its own process: an empty temp dir, no user settings or CLAUDE.md
 (--setting-sources ""), no built-in tools (--tools ""), and only this case's MCP
 server. Auth is the logged-in Claude subscription.
+
+Output is stream-json: every message of the run, one per line, saved as stream.jsonl, so a run can
+become an SFT transcript (onset/train/sft.py). Its last line is the same summary `--output-format json` gave.
 """
 
 import json
@@ -20,7 +23,7 @@ from onset.tools.mcp_server import SERVER_NAME
 def claude_cmd(prompt, model, mcp_config):
     return ["claude", "-p", prompt, "--model", model, "--setting-sources", "", "--tools", "",
             "--mcp-config", str(mcp_config), "--strict-mcp-config", "--allowedTools", f"mcp__{SERVER_NAME}",
-            "--output-format", "json", "--no-session-persistence", "--disable-slash-commands"]
+            "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--disable-slash-commands"]
 
 
 def run_case(mode, model, case_dir, out_dir, timeout):
@@ -52,17 +55,17 @@ def run_case(mode, model, case_dir, out_dir, timeout):
         text = lambda x: (x or b"").decode() if isinstance(x, bytes) else (x or "")
         stdout, stderr, stop = text(e.stdout), text(e.stderr), "timeout"
     shutil.rmtree(work, ignore_errors=True)
-    (rec / "stdout.json").write_text(stdout)
+    (rec / "stream.jsonl").write_text(stdout)
     usage, clean = {"wall_time_s": round(time.time() - started, 1)}, False
     try:
-        out = json.loads(stdout)
+        out = final_result(stdout)
         u = out.get("usage") or {}
         usage.update(cost_usd=out.get("total_cost_usd"), turns=out.get("num_turns"),
                      input_tokens=sum(int(u.get(k) or 0) for k in
                                       ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")),
                      output_tokens=int(u.get("output_tokens") or 0))
         clean = not out.get("is_error")
-    except (json.JSONDecodeError, TypeError, AttributeError):
+    except (ValueError, TypeError, AttributeError):
         pass
     calls = [json.loads(l) for l in open(rec / "calls.jsonl")] if (rec / "calls.jsonl").exists() else []
     sub = json.loads((rec / "submission.json").read_text()) if (rec / "submission.json").exists() else {"ranks": []}
@@ -76,6 +79,18 @@ def run_case(mode, model, case_dir, out_dir, timeout):
     else:
         write_json(rec / "prediction.json", pred)
     return pred
+
+
+def final_result(stream):
+    """The stream's closing "result" message (cost, turns, usage); raises ValueError if the run never wrote one."""
+    for line in reversed(stream.splitlines()):
+        try:
+            m = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(m, dict) and m.get("type") == "result":
+            return m
+    raise ValueError("no result message")
 
 
 def write_json(path, obj):

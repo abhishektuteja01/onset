@@ -6,8 +6,8 @@ This file explains what the project is, how each part works, what we have measur
 
 ## Status and next step
 
-- **Done:** step 9: error analysis, tool and prompt fixes, every agent re-run on test (section 7.5).
-- **Next:** step 10: collect teacher runs (Opus and Haiku) on training cases.
+- **Done:** step 10: 635 teacher transcripts from train cases, and thinking stays off for the 9B (section 7.6).
+- **Next:** step 11: LoRA SFT of Qwen3.5-9B on `runs/sft/train.jsonl`, judged on dev.
 - **Open issues:**
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - `onset views --modes widedelay` alone overwrites `oncall-<ds>.alerts.csv` with only the wide-delay column; build wide delay together with on-call.
@@ -421,6 +421,21 @@ Then a prompt step before submit (D-015): check the top suspect's own data and c
 - **The dev gains held on test,** cases nothing was tuned on. Every on-call gain's CI is above zero; the order matches dev.
 - **The on-call drop mostly closed.** Oracle minus on-call is now 0.08 for Opus, 0.07 for Haiku and 0.12 for the 9B (was 0.16, 0.25 and 0.30). Wide delay still costs the weaker agents most (Sonnet 0.66, 9B 0.58).
 - **Size no longer orders the open models:** the 9B, gpt-oss-120b and the 35B MoE tie at 0.76–0.77. The 9B trails Haiku by 0.13 on-call and 0.28 on wide delay: the gap training has to close. No-submits for the 9B fell from 17 to 11 of 1,332 runs.
+
+### 7.6 Step 10: teacher runs and the thinking re-check
+
+Haiku and Opus on the 57 paged train cases (D-016), on-call and wide delay, over view variants (seeds 0–3 for Haiku, 0–1 for Opus; a variant redraws the page phase, window and wide delay). 678 runs, $30 API-equivalent (Opus $27.6, Haiku $2.5), no failures.
+
+| Teacher | Runs | On-call AC@1 | Wide delay AC@1 | Kept | Dropped |
+|---|---|---|---|---|---|
+| Haiku 5.5 | 452 | 0.93 | 0.93 | 419 | 32 wrong, 1 unsupported |
+| Opus 5.5 | 226 | 0.95 | 0.97 | 216 | 9 wrong, 1 unsupported |
+
+- **Every case has at least one kept run,** but not evenly: easy cases give 12, `re2-ob-0079` gives 1, and 6 cases give 6–8. Step 11 decides whether to cap or weight per case.
+- **Kept runs take 3–12 turns (median 5);** none came near the student's 20-turn limit, because Claude makes several calls per turn. Haiku makes 17–18 calls a run, Opus 9.
+- **Claude's thinking can't be used:** all 678 runs had thinking blocks, 663 empty and 15 short summaries.
+
+**Thinking re-check** (Qwen3.5-9B, D-008), 57 on-call dev cases × 3 runs, paired with the thinking-off runs; 1 H200-hour: AC@1 0.78 → 0.78 (+0.00 [−0.05, +0.06]), AC@3 0.87 → 0.90 (+0.04 [+0.00, +0.08]), at 1.9× the time and output tokens. Thinking stays off.
 
 ## 8. Build plan
 
