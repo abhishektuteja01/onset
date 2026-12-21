@@ -6,7 +6,11 @@ eval, where it matters:
   - the prompt: the tool schemas TRL renders are set to TOOL_SPECS exactly (TRL would otherwise derive them
     from the methods' docstrings), and tool results go back as the same JSON string the eval loop sends;
   - the model: vLLM runs text only with the Triton prefill backend, as `serve_args` does for eval.
+  - the end: the eval loop stops at the accepted submit. TRL's loop runs while the model calls tools, so the
+    accepted submit replies with ENDED, and EndAtSubmit makes TRL drop that reply and end the rollout there.
 Kept different, on purpose: TRL's loop has no forced submit at the turn limit; a run with no submit earns 0.
+Rollouts sample with eval's temperature/top_p/top_k but no presence penalty: vLLM's returned logprobs include
+penalties and the trainer's do not, so a penalty makes every rollout look off-policy to the IS correction.
 
 Settings in [grpo]; the reward table (train cases only) is built on the laptop by onset/eval/reward_table.py.
 """
@@ -22,7 +26,7 @@ from onset.tools.toolkit import OnCallToolkit
 from onset.train.reward import reward
 
 TOOL_NAMES = [t["function"]["name"] for t in TOOL_SPECS]
-ENDED = json.dumps({"error": "the investigation ended with the accepted submit"})
+ENDED = json.dumps({"error": "the investigation ended with the accepted submit"})  # never reaches the model
 
 
 class OnCallEnv:
@@ -41,6 +45,8 @@ class OnCallEnv:
             return ENDED
         result = self.tk.call(name, {k: v for k, v in args.items() if v is not None})
         self.records.append((self.tk.calls[-1], result))
+        if self.tk.submission is not None:  # this call was the accepted submit: the rollout ends on it
+            return ENDED
         return json.dumps(result, default=str)  # exactly what agents/loop.py puts in a tool message
 
     def get_reward(self):
@@ -67,6 +73,17 @@ def use_eval_tool_schemas(trainer):
     if names != sorted(TOOL_NAMES):
         raise RuntimeError(f"environment tools {names} differ from TOOL_SPECS {sorted(TOOL_NAMES)}")
     trainer._env_tools[None] = TOOL_SPECS
+
+
+def end_at_submit(trainer_cls):
+    """TRL drops a tool result that would overrun max_completion_length and ends that rollout, keeping the
+    completion up to the call. Give ENDED an over-long suffix so the accepted submit is the rollout's last turn."""
+    class EndAtSubmit(trainer_cls):
+        def _get_tool_suffix_ids(self, tool_messages):
+            if any(m["content"] == ENDED for m in tool_messages):
+                return [self.processing_class.pad_token_id] * (self.max_completion_length + 1)
+            return super()._get_tool_suffix_ids(tool_messages)
+    return EndAtSubmit
 
 
 def rows(cfg, table):
@@ -137,7 +154,7 @@ def train(cfg, out, max_steps=None):
         gradient_accumulation_steps=g["num_generations"] * g["prompts_per_step"],
         max_completion_length=g["max_completion_length"], max_tool_calling_iterations=cfg["local"]["max_steps"],
         temperature=s["temperature"], top_p=s["top_p"], top_k=s["top_k"],
-        generation_kwargs={"presence_penalty": s["presence_penalty"]},
+        vllm_importance_sampling_mode=g["is_mode"], vllm_importance_sampling_clip_max=g["is_clip_max"],
         chat_template_kwargs={"enable_thinking": False},
         use_vllm=True, vllm_mode="colocate", vllm_gpu_memory_utilization=g["vllm_memory"],
         vllm_max_model_length=g["max_completion_length"] + g["max_prompt_tokens"], vllm_enable_sleep_mode=True,
@@ -146,7 +163,7 @@ def train(cfg, out, max_steps=None):
         save_steps=g["save_steps"], eval_strategy="steps", eval_steps=g["eval_steps"],
         per_device_eval_batch_size=g["num_generations"], num_generations_eval=g["num_generations"],
         report_to="none", seed=t["seed"], remove_unused_columns=False)
-    trainer = GRPOTrainer(model=model, args=args, processing_class=tok,
+    trainer = end_at_submit(GRPOTrainer)(model=model, args=args, processing_class=tok,
                           train_dataset=Dataset.from_list(train_rows), eval_dataset=Dataset.from_list(val_rows),
                           environment_factory=lambda: OnCallEnv(table, cfg["evidence"], g["reward"]))
     use_eval_tool_schemas(trainer)

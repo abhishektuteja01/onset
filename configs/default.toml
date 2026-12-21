@@ -192,6 +192,8 @@ max_completion_length = 30000  # every turn plus tool results; the longest SFT r
 vllm_memory = 0.35         # share of the GPU vLLM keeps; it sleeps during the training step
 save_steps = 6             # about every 30 min
 eval_steps = 20
+is_mode = "token_truncate"  # vLLM-vs-trainer correction per token; the default sequence product shrank the gradient ~150x (smoke)
+is_clip_max = 2.0          # truncated IS cap
 
 # Reward per rollout, graded like eval: service credit only when evidence check v1
 # finds the root's own data backing it (a lucky guess earns 0); minus a cost per tool call over the budget.

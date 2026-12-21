@@ -82,5 +82,14 @@ def test_env_tools_match_eval_specs():
 
     env.tk = FakeToolkit()
     assert env.get_metric(name="x_cpu", pivot=None) == '{"name": "get_metric", "args": {"name": "x_cpu"}, "n": 1.5}'
-    env.submit(ranks=["x_cpu"])
+    assert env.submit(ranks=["x_cpu"]) == grpo.ENDED  # the accepted submit ends the rollout, as in eval
     assert env.trace_summary() == grpo.ENDED and len(env.records) == 2
+
+    class Base:  # TRL drops a tool reply whose suffix overruns max_completion_length, ending that rollout there
+        max_completion_length, processing_class = 5, SimpleNamespace(pad_token_id=0)
+
+        def _get_tool_suffix_ids(self, tool_messages):
+            return [1, 2]
+    t = grpo.end_at_submit(Base)()
+    assert len(t._get_tool_suffix_ids([{"role": "tool", "content": grpo.ENDED}])) > t.max_completion_length
+    assert t._get_tool_suffix_ids([{"role": "tool", "content": "{}"}]) == [1, 2]
