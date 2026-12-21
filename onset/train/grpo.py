@@ -8,7 +8,7 @@ eval, where it matters:
   - the model: vLLM runs text only with the Triton prefill backend, as `serve_args` does for eval.
 Kept different, on purpose: TRL's loop has no forced submit at the turn limit; a run with no submit earns 0.
 
-Settings in [grpo]; the reward table (train answers only) is built on the laptop by onset/eval/reward_table.py.
+Settings in [grpo]; the reward table (train cases only) is built on the laptop by onset/eval/reward_table.py.
 """
 
 import json
