@@ -127,7 +127,7 @@ def train(cfg, out, max_steps=None):
     args = TrainingArguments(
         output_dir=str(out), per_device_train_batch_size=1, per_device_eval_batch_size=1,
         gradient_accumulation_steps=t["grad_accum"], learning_rate=t["lr"], num_train_epochs=t["epochs"],
-        max_steps=max_steps or -1, lr_scheduler_type="cosine", warmup_ratio=t["warmup_ratio"], bf16=True,
+        max_steps=max_steps or -1, lr_scheduler_type="cosine", warmup_steps=t["warmup_ratio"], bf16=True,
         gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
         eval_strategy="steps" if max_steps else "epoch", save_strategy="steps" if max_steps else "epoch",
         eval_steps=max_steps, save_steps=max_steps, load_best_model_at_end=True, metric_for_best_model="eval_loss",

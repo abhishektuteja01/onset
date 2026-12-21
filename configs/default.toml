@@ -163,7 +163,7 @@ lora_targets = 'model\.language_model\.layers\.\d+\.(self_attn\.(q|k|v|o)_proj|l
 lr = 1e-4
 epochs = 3
 grad_accum = 8              # batch 1 row per step, so no padding inside linear-attention layers
-warmup_ratio = 0.05
+warmup_ratio = 0.05          # passed as warmup_steps: transformers 5 reads a float in [0, 1) as a ratio
 
 [baro]
 top_k = 10
