@@ -27,6 +27,8 @@ mkdir -p $WORK "$OUT" && rsync -a --exclude .venv --exclude ckpt --exclude runs 
 mkdir -p views runs/grpo && rsync -a "$ONSET/views/train" views/ && ln -s "$ONSET/ckpt" ckpt \
   && cp "$ONSET/runs/grpo/reward_table.json" "$ONSET/runs/grpo/pairs.json" runs/grpo/ || { echo "MISSING_INPUTS"; exit 1; }
 $UV sync -q --frozen --group grpo || { echo "SYNC_FAILED"; exit 1; }
+# torchaudio comes in with vLLM but the text-only run never uses it; if its compiled ops do not load, transformers crashes on import
+$UV run --no-sync python -c "import torchaudio" 2>/dev/null || { echo "torchaudio does not load: removing it"; $UV pip uninstall -q torchaudio; }
 echo "NODE $(hostname) OUT=$OUT ARGS=$* TASK=${SLURM_ARRAY_TASK_ID:-}"
 nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader
 $UV run --no-sync python -c "import torch, transformers, trl, vllm, peft; print('torch', torch.__version__, '| transformers', transformers.__version__, '| trl', trl.__version__, '| vllm', vllm.__version__, '| peft', peft.__version__)" \
