@@ -167,7 +167,8 @@ def cmd_serve_env(cfg, a):
     m, _ = model_cfg(local, a.model)
     print(f"VLLM_SPEC={local['vllm']} TORCH_BACKEND={local['torch_backend']} MODEL={m['hf']} "
           f"PARSER={m['tool_parser']} REASONING_PARSER={m.get('reasoning_parser', '')} MAX_LEN={local['max_model_len']} "
-          f"SERVE_ARGS='{m.get('serve_args', '')}'")
+          f"SERVE_ARGS='{m.get('serve_args', '')}' LORA_NAME={m['name'] if m.get('lora') else ''} "
+          f"LORA_PATH={m.get('lora', '')} LORA_RANK={cfg['sft']['train']['lora_r']}")
 
 
 def cmd_local_check(cfg, a):

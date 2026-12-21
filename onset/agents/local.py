@@ -30,6 +30,11 @@ def model_cfg(local, name):
     return m, think
 
 
+def served(m):
+    """The model name requests carry: the adapter's name for a LoRA entry (vLLM serves the base under its hf name)."""
+    return m["name"] if m.get("lora") else m["hf"]
+
+
 def completion_fn(local, m, think):
     """litellm.completion bound to the server, the model card's sampling and the thinking switch."""
     s = dict(m["think_sampling"] if think else m["sampling"])
@@ -52,16 +57,18 @@ def check(local, name):
     tool = {"type": "function", "function": {"name": "get_metric", "description": "Get one metric",
             "parameters": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}}}
     try:
-        r = completion_fn(local, m, think)(model=f"openai/{m['hf']}", tools=[tool], timeout=120,
+        r = completion_fn(local, m, think)(model=f"openai/{served(m)}", tools=[tool], timeout=120,
                                            temperature=temperature(m, think),
                                            messages=[{"role": "user", "content": "What is the CPU of cartservice? Use the tool."}])
     except Exception as e:
         return False, f"no answer from {local['api_base']} ({type(e).__name__}: {str(e)[:200]}). Is the server up?"
+    if r.model.removeprefix("openai/") != served(m):
+        return False, f"answered by {r.model}, not {served(m)}"
     calls = r.choices[0].message.tool_calls or []
     if not calls:
         return False, f"server answered but made no tool call: {r.choices[0].message.content!r:.200}"
     try:  # the loop forces submit by name at the step limit and on context overflow
-        f = completion_fn(local, m, think)(model=f"openai/{m['hf']}", tools=[tool], timeout=120,
+        f = completion_fn(local, m, think)(model=f"openai/{served(m)}", tools=[tool], timeout=120,
                                            temperature=temperature(m, think),
                                            tool_choice={"type": "function", "function": {"name": "get_metric"}},
                                            messages=[{"role": "user", "content": "What is the CPU of cartservice?"}])
@@ -93,7 +100,7 @@ def run_case(mode, case_dir, rec, local, name):
     for f in ("calls.jsonl", "results.jsonl", "submission.json", "failed.json"):  # a rerun starts clean
         (rec / f).unlink(missing_ok=True)
     try:
-        pred, records = loop.run_case(str(case_dir), f"openai/{m['hf']}", recording_toolkit(rec), TOOL_SPECS,
+        pred, records = loop.run_case(str(case_dir), f"openai/{served(m)}", recording_toolkit(rec), TOOL_SPECS,
                                       completion_fn(local, m, think), local["max_steps"], temperature(m, think),
                                       local["submit_retries"])
     except Exception as e:  # a server error (the loop handles context overflow): failed.json, so resume retries it

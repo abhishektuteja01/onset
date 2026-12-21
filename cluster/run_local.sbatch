@@ -20,14 +20,14 @@ UV=~/.local/bin/uv
 # /scratch is slow (a python import there takes minutes): work from a node-local copy, copy runs back at the end
 WORK=/tmp/$USER-onset-$SLURM_JOB_ID
 export UV_CACHE_DIR=/tmp/$USER-uvcache HF_HOME=/tmp/$USER-hf UV_PROJECT_ENVIRONMENT=$WORK/.venv
-mkdir -p $WORK "$ONSET/runs" && rsync -a --exclude .venv "$ONSET/" $WORK/ && cd $WORK || exit 1
+mkdir -p $WORK "$ONSET/runs" && rsync -a --exclude .venv --exclude ckpt "$ONSET/" $WORK/ && cd $WORK || exit 1
 ENV=/tmp/$USER-vllm-$SLURM_JOB_ID
 # save runs, then free node /tmp: per-job venvs left behind filled a shared node's disk (12718040)
 save_runs() { rsync -a $WORK/runs/ "$ONSET/runs/" 2>/dev/null && rm -rf $WORK $ENV; }
 trap save_runs EXIT TERM  # also on the time limit: finished runs survive, a rerun skips them
 $UV sync -q --frozen || { echo "SYNC_FAILED"; exit 1; }
 eval "$($UV run -q onset serve-env --model "$NAME")" || { echo "BAD_MODEL $NAME"; exit 1; }
-echo "NODE $(hostname) MODEL=$MODEL PARSER=$PARSER REASONING_PARSER=$REASONING_PARSER ARGS=$*"
+echo "NODE $(hostname) MODEL=$MODEL LORA=${LORA_PATH:-none} PARSER=$PARSER REASONING_PARSER=$REASONING_PARSER ARGS=$*"
 nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader
 LOG=$HOME/onset_jobs/vllm-$SLURM_JOB_ID.log  # kept after the job ends
 mkdir -p $HOME/onset_jobs
@@ -38,8 +38,12 @@ export PATH=$ENV/bin:$PATH  # vLLM compiles kernels at start and calls ninja fro
 PORT=$($ENV/bin/python -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 API=http://localhost:$PORT/v1
 REASON=(); [ -n "$REASONING_PARSER" ] && REASON=(--reasoning-parser "$REASONING_PARSER")
+# a LoRA entry: the base model plus the adapter, served under the entry's name (adapter read in place from $ONSET)
+LORA=(); if [ -n "$LORA_PATH" ]; then
+  [ -f "$ONSET/$LORA_PATH/adapter_config.json" ] || { echo "NO_ADAPTER $ONSET/$LORA_PATH"; exit 1; }
+  LORA=(--enable-lora --max-lora-rank "$LORA_RANK" --lora-modules "$LORA_NAME=$ONSET/$LORA_PATH"); fi
 $ENV/bin/vllm serve "$MODEL" --port $PORT --host 127.0.0.1 --max-model-len "$MAX_LEN" \
-  --enable-auto-tool-choice --tool-call-parser "$PARSER" "${REASON[@]}" \
+  --enable-auto-tool-choice --tool-call-parser "$PARSER" "${REASON[@]}" "${LORA[@]}" \
   --gpu-memory-utilization 0.85 $SERVE_ARGS > $LOG 2>&1 &
 SERVER=$!
 for i in $(seq 1 120); do

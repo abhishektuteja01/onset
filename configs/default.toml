@@ -115,6 +115,15 @@ sampling = { temperature = 0.7, top_p = 0.8, top_k = 20, presence_penalty = 1.5 
 think_sampling = { temperature = 1.0, top_p = 0.95, top_k = 20, presence_penalty = 1.5 }
 
 [[local.models]]
+name = "qwen35-9b-sft"                 # step 11: qwen35-9b + the SFT LoRA adapter (D-017), served by vLLM under this name
+hf = "Qwen/Qwen3.5-9B"
+lora = "ckpt/sft-lora/adapter"         # relative to the cluster repo copy ($ONSET); rank from [sft.train] lora_r
+serve_args = "--language-model-only --gdn-prefill-backend triton"
+tool_parser = "qwen3_coder"
+reasoning_parser = "qwen3"
+sampling = { temperature = 0.7, top_p = 0.8, top_k = 20, presence_penalty = 1.5 }
+
+[[local.models]]
 name = "qwen35-35b-a3b"                # MoE, 3B active; thinking off for the step 8 baseline, like qwen35-9b
 hf = "Qwen/Qwen3.5-35B-A3B"
 serve_args = "--language-model-only --gdn-prefill-backend triton"
