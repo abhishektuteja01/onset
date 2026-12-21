@@ -1,4 +1,4 @@
-"""The one command: uv run onset <audit|views|split|run|prior|run-local|local-check|serve-env|score|shortcut|sft-data> [--config path]."""
+"""The one command: uv run onset <audit|views|split|run|prior|run-local|local-check|serve-env|score|shortcut|sft-data|sft-train> [--config path]."""
 
 import argparse
 import json
@@ -224,6 +224,12 @@ def cmd_sft_data(cfg, a):
           f"with readable thinking text: {sum(1 for r in think if r['thinking_chars'])}")
 
 
+def cmd_sft_train(cfg, a):
+    from onset.train.lora import train
+
+    train(cfg, a.out or cfg["paths"]["sft"] / "lora", a.max_steps)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="onset", description=__doc__)
     ap.add_argument("--config", help="settings file (default: configs/default.toml)")
@@ -274,11 +280,15 @@ def main(argv=None):
     sub.add_parser("score", help="grade every run, rebuild the runs/onset.duckdb results store")
     sub.add_parser("shortcut", help="how much the alert delay gives away: BARO pivots and agent pivot moves")
     sub.add_parser("sft-data", help="teacher runs that are correct and supported -> SFT transcripts (run `score` first)")
+    st = sub.add_parser("sft-train", help="LoRA SFT of [sft.train] base on runs/sft/train.jsonl (GPU node; resumes in --out)")
+    st.add_argument("--out", help="adapter and checkpoints folder (default: <paths.sft>/lora)")
+    st.add_argument("--max-steps", type=int, help="stop after N optimizer steps, evaluating and saving there (smoke test)")
     a = ap.parse_args(argv)
     cfg = config.load(a.config)
     {"audit": cmd_audit, "views": cmd_views, "split": cmd_split, "run": cmd_run, "run-local": cmd_run_local,
      "local-check": cmd_local_check, "prior": cmd_prior, "serve-env": cmd_serve_env, "score": cmd_score,
-     "shortcut": cmd_shortcut, "sft-data": cmd_sft_data}[a.cmd](cfg, a)
+     "shortcut": cmd_shortcut, "sft-data": cmd_sft_data,
+     "sft-train": cmd_sft_train}[a.cmd](cfg, a)
 
 
 if __name__ == "__main__":

@@ -13,6 +13,8 @@ case "${1:-}" in
   push)
     rsync -a --delete --exclude __pycache__ onset configs cluster pyproject.toml uv.lock "$HOST:$DIR/"
     rsync -a --delete --exclude .git --exclude RCAEval.egg-info third_party/RCAEval "$HOST:$DIR/third_party/"
+    # SFT transcripts: train cases only, no answer fields (tests/test_sft.py); 15 MB
+    [ -f runs/sft/train.jsonl ] && rsync -aR runs/sft/train.jsonl "$HOST:$DIR/"
     ;;
   pull)
     mkdir -p runs && rsync -a "$HOST:$DIR/runs/${2:?split}" runs/

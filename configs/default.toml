@@ -146,6 +146,25 @@ think_sampling = { temperature = 1.0, top_p = 0.95, top_k = 64 }
 teachers = ["haiku", "opus"]
 modes = ["oncall", "widedelay"]
 
+# Step 11 LoRA SFT (`onset sft-train`, on a GPU node). Loss on assistant turns only; rows longer than
+# max_len are dropped, never cut (a cut row loses its submit). val_cases train cases are held out whole
+# for validation loss, which picks the epoch; dev judges the result once.
+[sft.train]
+base = "Qwen/Qwen3.5-9B"
+cap_per_case = 8            # most rows per case, spread across teacher and mode; easy cases had 12
+val_cases = 5
+seed = 0
+max_len = 34816             # longest row is 32.5k tokens with the tool schemas
+lora_r = 16
+lora_alpha = 32
+lora_dropout = 0.05
+# language layers only: full attention, linear attention (in_proj_a/b are 32-wide gates, left out), MLP; no vision tower
+lora_targets = 'model\.language_model\.layers\.\d+\.(self_attn\.(q|k|v|o)_proj|linear_attn\.(in_proj_qkv|in_proj_z|out_proj)|mlp\.(gate|up|down)_proj)'
+lr = 1e-4
+epochs = 3
+grad_accum = 8              # batch 1 row per step, so no padding inside linear-attention layers
+warmup_ratio = 0.05
+
 [baro]
 top_k = 10
 
