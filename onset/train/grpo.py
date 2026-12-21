@@ -78,6 +78,7 @@ def rows(cfg, table):
     split = config.load_split(cfg)["train"]
     sft_rows = pd.read_csv(config.ROOT / g["adapter"] / ".." / "rows.csv")  # written by `onset sft-train`
     val = set(sft_rows[sft_rows.part == "val"].case)
+    keep = {tuple(p) for p in json.loads((config.ROOT / g["pairs"]).read_text())["pairs"]} if g.get("pairs") else None
     out = {"train": [], "val": []}
     for ds, ids in split.items():
         for seed in g["seeds"]:
@@ -86,6 +87,8 @@ def rows(cfg, table):
                 for case in ids:
                     d = view_dir(sc, mode) / "cases" / case
                     if not d.exists() or (case in val and seed != g["seeds"][0]):  # no page; val: one variant
+                        continue
+                    if case not in val and keep is not None and (case, mode) not in keep:  # no signal in the probe
                         continue
                     if case not in table:
                         raise SystemExit(f"{case} has no reward-table entry")

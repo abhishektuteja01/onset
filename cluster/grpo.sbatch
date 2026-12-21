@@ -25,7 +25,7 @@ trap 'rm -rf $WORK' EXIT TERM
 mkdir -p $WORK "$OUT" && rsync -a --exclude .venv --exclude ckpt --exclude runs --exclude views "$ONSET/" $WORK/ && cd $WORK || exit 1
 # train views on node-local disk (the toolkit reads big CSVs at every reset); checkpoints and adapter stay on /scratch
 mkdir -p views runs/grpo && rsync -a "$ONSET/views/train" views/ && ln -s "$ONSET/ckpt" ckpt \
-  && cp "$ONSET/runs/grpo/reward_table.json" runs/grpo/ || { echo "MISSING_INPUTS"; exit 1; }
+  && cp "$ONSET/runs/grpo/reward_table.json" "$ONSET/runs/grpo/pairs.json" runs/grpo/ || { echo "MISSING_INPUTS"; exit 1; }
 $UV sync -q --frozen --group grpo || { echo "SYNC_FAILED"; exit 1; }
 echo "NODE $(hostname) OUT=$OUT ARGS=$* TASK=${SLURM_ARRAY_TASK_ID:-}"
 nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader

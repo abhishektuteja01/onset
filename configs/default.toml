@@ -181,6 +181,7 @@ warmup_ratio = 0.05          # passed as warmup_steps: transformers 5 reads a fl
 adapter = "ckpt/sft-lora/adapter"   # relative to the repo copy; its rows.csv names the held-out val cases
 seeds = [8, 9, 10, 11, 12, 13, 14, 15]  # train view variants rollouts draw from (seed 8 is also the probe's)
 modes = ["oncall", "widedelay"]
+pairs = "runs/grpo/pairs.json"   # train only on (case, mode) pairs whose probe runs earned different rewards (45 of 114)
 num_generations = 8
 prompts_per_step = 8
 lr = 5e-6
