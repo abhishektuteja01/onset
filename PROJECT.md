@@ -7,14 +7,13 @@ This file explains what the project is, how each part works, what we have measur
 ## Status and next step
 
 - **Done:** step 10: 635 teacher transcripts from train cases, and thinking stays off for the 9B (section 7.6).
-- **Next:** step 11: LoRA SFT of Qwen3.5-9B on `runs/sft/train.jsonl`, judged on dev.
+- **Next:** step 11: adapter trained (`runs/sft/lora/adapter`, D-017; val loss 0.595 → 0.314 over 3 epochs, 34 min on one H200). Serve it with vLLM and judge it on dev against the base 9B (57 on-call cases × 3 runs).
 - **Open issues:**
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - `onset views --modes widedelay` alone overwrites `oncall-<ds>.alerts.csv` with only the wide-delay column; build wide delay together with on-call.
   - Early false alarms are skipped, not shown (D-005). On OB the rebuild counted 2 early detector firings; on TT test the detector fired before the fault in 76 of 90 cases (68 services). Real on-call shows them; try that later.
   - Evidence check v2: count callers' spans to the root (a delay shows there, not on the root's own spans), and set a minimum request count for trace rows (some p90s rest on 19 requests).
   - Hand-check evidence check v1 on 10 TT runs (rule 6) before trusting the "backed" share there.
-  - SFT data is uneven per case: easy train cases give 12 kept runs, `re2-ob-0079` gives 1 (section 7.6). Decide a per-case cap or weight, and Haiku vs Opus vs both, in step 11.
   - The 20-turn limit counts turns, not calls (forced in 63% of gpt-oss step 8 test runs); on dev it was never the main cause of a failure (section 7.5).
 
 ## Contents
