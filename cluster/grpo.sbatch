@@ -20,7 +20,7 @@ OUT=$ONSET/ckpt/$NAME
 UV=~/.local/bin/uv
 WORK=/tmp/$USER-onset-$SLURM_JOB_ID
 export UV_CACHE_DIR=/tmp/$USER-uvcache HF_HOME=/tmp/$USER-hf UV_PROJECT_ENVIRONMENT=$WORK/.venv
-export TRL_EXPERIMENTAL_SILENCE=1 no_proxy="*" NO_PROXY="*"
+export TRL_EXPERIMENTAL_SILENCE=1  # no no_proxy: the model download needs the cluster proxy, and colocate makes no local HTTP calls
 trap 'rm -rf $WORK' EXIT TERM
 mkdir -p $WORK "$OUT" && rsync -a --exclude .venv --exclude ckpt --exclude runs --exclude views "$ONSET/" $WORK/ && cd $WORK || exit 1
 # train views on node-local disk (the toolkit reads big CSVs at every reset); checkpoints and adapter stay on /scratch

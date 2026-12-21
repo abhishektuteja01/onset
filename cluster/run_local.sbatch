@@ -54,8 +54,8 @@ done
 curl -sf --noproxy "*" $API/models >/dev/null || { echo "NOT_READY"; grep -E "Error:" $LOG | tail -5; tail -20 $LOG; exit 1; }
 export no_proxy="*" NO_PROXY="*"  # the cluster proxy catches localhost
 export LITELLM_LOCAL_MODEL_COST_MAP=True  # no price-list fetch from GitHub
-$UV run onset local-check --model "$NAME" --api-base $API || { tail -40 $LOG; kill $SERVER; exit 1; }
-$UV run onset run-local --model "$NAME" --api-base $API "$@"
+$UV run --no-sync onset local-check --model "$NAME" --api-base $API || { tail -40 $LOG; kill $SERVER; exit 1; }
+$UV run --no-sync onset run-local --model "$NAME" --api-base $API "$@"
 STATUS=$?
 kill $SERVER
 date +"DONE %T status=$STATUS"
