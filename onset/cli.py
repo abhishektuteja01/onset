@@ -142,7 +142,7 @@ def cmd_run_local(cfg, a):
     local = {**cfg["local"], "api_base": a.api_base or cfg["local"]["api_base"]}
     model_cfg(local, a.model)  # fail fast on an unknown name
     jobs = []
-    for ds, c, _ in split_sets(cfg, a.split, a.dataset and [a.dataset]):
+    for ds, c, _ in split_sets(cfg, a.split, a.dataset and [a.dataset], a.seed):
         for mode in a.modes:
             cases = sorted((view_dir(c, mode) / "cases").iterdir())[: a.limit]
             out = c["paths"]["runs"] / f"{mode}-{a.model}"
@@ -265,6 +265,7 @@ def main(argv=None):
     q.add_argument("--dataset", help="only this system")
     q.add_argument("--modes", nargs="+", default=["oncall"])
     q.add_argument("--runs", type=int, default=1, help="repeats per case")
+    q.add_argument("--seed", type=int, help="a view variant, views/<split>/s<seed>/ (default: [cases] seed)")
     q.add_argument("--limit", type=int, help="first N cases per system and mode (smoke test)")
     q.add_argument("--workers", type=int)
     q.add_argument("--api-base", help="vLLM server address (default: [local] api_base)")

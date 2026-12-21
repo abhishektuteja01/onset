@@ -6,6 +6,7 @@ agent_tasks = "agent_tasks"   # blind export from `rcaeval-agent export` (holds 
 views = "views"               # oracle and on-call views built by `onset views`
 runs = "runs"                 # one folder per <mode>-<model>, one subfolder per case
 split = "configs/split.toml"  # frozen train/dev/test case ids, written once by `onset split`
+grpo = "runs/grpo"            # GRPO reward table (train answers only, never under views/) and outputs
 sft = "runs/sft"              # SFT transcripts from teacher runs (`onset sft-data`): train.jsonl, manifest.csv
 
 [cases]
@@ -173,6 +174,32 @@ lr = 1e-4
 epochs = 3
 grad_accum = 8              # batch 1 row per step, so no padding inside linear-attention layers
 warmup_ratio = 0.05          # passed as warmup_steps: transformers 5 reads a float in [0, 1) as a ratio
+
+# Step 12 GRPO (D-009), `onset grpo-train` on a GPU node. Starts from the SFT adapter; rollouts through TRL's
+# environment_factory with vLLM colocated on the same GPU. 64 rollouts per step = prompts_per_step x num_generations.
+[grpo]
+adapter = "ckpt/sft-lora/adapter"   # relative to the repo copy; its rows.csv names the held-out val cases
+seeds = [8, 9, 10, 11, 12, 13, 14, 15]  # train view variants rollouts draw from (seed 8 is also the probe's)
+modes = ["oncall", "widedelay"]
+num_generations = 8
+prompts_per_step = 8
+lr = 5e-6
+beta = 0.0                 # no KL term (TRL default)
+max_steps = 200
+max_prompt_tokens = 4096   # system prompt, tool schemas and case prompt
+max_completion_length = 30000  # every turn plus tool results; the longest SFT row is 32.5k with the prompt
+vllm_memory = 0.35         # share of the GPU vLLM keeps; it sleeps during the training step
+save_steps = 6             # about every 30 min
+eval_steps = 20
+
+# Reward per rollout, graded like eval: service credit only when evidence check v1
+# finds the root's own data backing it (a lucky guess earns 0); minus a cost per tool call over the budget.
+[grpo.reward]
+rank1 = 1.0          # root service ranked first
+top3 = 0.3           # root service ranked 2nd or 3rd
+fault = 0.2          # bonus: root service and indicator both right at rank 1
+call_budget = 15     # tool calls (not counting submit) before the cost starts; SFT's dev median is 9
+call_cost = 0.01     # per call over the budget
 
 [baro]
 top_k = 10

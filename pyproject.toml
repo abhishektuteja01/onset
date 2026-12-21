@@ -12,14 +12,20 @@ dependencies = [
 onset = "onset.cli:main"
 
 [dependency-groups]
-dev = ["pytest", "transformers>=5.27"]   # the tokenizer, for the SFT render and loss-mask tests
+dev = ["pytest", "transformers>=5.16,<5.20"]   # the tokenizer, for the SFT render and loss-mask tests; <5.20: vLLM 0.32 (grpo group)
 # LoRA SFT on a GPU node only: uv sync --group train (cluster/train_sft.sbatch)
 train = [
     "torch>=2.11",
-    "transformers>=5.27",
+    "transformers>=5.16,<5.20",
     "peft>=0.18",
     "accelerate>=1.10",
     "flash-linear-attention>=0.4; sys_platform == 'linux'",   # fast kernels for Qwen3.5's linear-attention layers
+]
+# GRPO on a GPU node: training plus vLLM in one process (colocate). vLLM 0.32 pins torch 2.13 and transformers <5.20.
+grpo = [
+    {include-group = "train"},
+    "trl==1.20.0",                      # environment_factory is experimental: pinned
+    "vllm @ https://github.com/vllm-project/vllm/releases/download/v0.32.0/vllm-0.32.0+cu129-cp38-abi3-manylinux_2_28_x86_64.whl ; sys_platform == 'linux'",
 ]
 
 [build-system]
