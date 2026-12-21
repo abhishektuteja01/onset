@@ -96,6 +96,8 @@ def cmd_run(cfg, a):
             if picked is not None:
                 keep = set(picked[ds])
                 cases = [x for x in cases if x.name in keep]
+            if a.cases:
+                cases = [x for x in cases if x.name in a.cases]
             cases = cases[: a.limit]
             for model in models:
                 save_config(cfg, runs / f"{mode}-{model}")
@@ -249,6 +251,7 @@ def main(argv=None):
     r.add_argument("--batch", type=lambda s: tuple(int(x) for x in s.split("/")), metavar="K/N",
                    help="with --split: only batch K of N (fixed per seed, systems mixed in proportion)")
     r.add_argument("--limit", type=int, help="first N cases per system and mode (smoke test)")
+    r.add_argument("--cases", nargs="+", help="with --split: only these case ids (e.g. an SFT top-up)")
     q =sub.add_parser("run-local", help="run a [[local.models]] model on a split's views, runs/<split>/<ds>/<mode>-<model>/r<k>/")
     q.add_argument("--model", required=True, help="a [[local.models]] name; add -think for thinking on")
     q.add_argument("--split", default="dev", choices=["dev", "train", "test"])
