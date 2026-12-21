@@ -14,6 +14,7 @@ This file explains what the project is, how each part works, what we have measur
   - Early false alarms are skipped, not shown (D-005). On OB the rebuild counted 2 early detector firings; on TT test the detector fired before the fault in 76 of 90 cases (68 services). Real on-call shows them; try that later.
   - Evidence check v2: count callers' spans to the root (a delay shows there, not on the root's own spans), and set a minimum request count for trace rows (some p90s rest on 19 requests).
   - Hand-check evidence check v1 on 10 TT runs (rule 6) before trusting the "backed" share there.
+  - SFT data is uneven per case: easy train cases give 12 kept runs, `re2-ob-0079` gives 1 (section 7.6). Decide a per-case cap or weight, and Haiku vs Opus vs both, in step 11.
   - The 20-turn limit counts turns, not calls (forced in 63% of gpt-oss step 8 test runs); on dev it was never the main cause of a failure (section 7.5).
 
 ## Contents
@@ -496,7 +497,7 @@ Leak audit, oracle and on-call views, the MCP server, and Claude and Qwen runs o
 
 ### Phase 3: train the small model (about 7 days)
 
-10. **Collect teacher runs.** Run Opus and Haiku on training cases, with several alert offsets each, and keep the runs that are correct and supported.
+10. **Collect teacher runs (done, D-016).** Run Opus and Haiku on training cases, with several alert offsets each, and keep the runs that are correct and supported.
    - Learn: what makes training data good.
    - Decide: how many runs, and what counts as good. *Pick: correct and supported only, a few hundred runs.*
 11. **Fine-tune the picked model with LoRA on those runs (SFT)** on the cluster, then evaluate it.
