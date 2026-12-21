@@ -295,7 +295,7 @@ def main(argv=None):
     sub.add_parser("score", help="grade every run, rebuild the runs/onset.duckdb results store")
     sub.add_parser("shortcut", help="how much the alert delay gives away: BARO pivots and agent pivot moves")
     sub.add_parser("sft-data", help="teacher runs that are correct and supported -> SFT transcripts (run `score` first)")
-    sub.add_parser("grpo-table", help="GRPO reward table from train answers -> runs/grpo/reward_table.json (laptop)")
+    sub.add_parser("grpo-table", help="GRPO reward table for train cases -> runs/grpo/reward_table.json (laptop)")
     gt = sub.add_parser("grpo-train", help="GRPO from the SFT adapter, [grpo] settings (GPU node; resumes in --out)")
     gt.add_argument("--out", help="checkpoints and adapter folder (default: <paths.grpo>/run)")
     gt.add_argument("--max-steps", type=int, help="stop after N steps (smoke test)")
