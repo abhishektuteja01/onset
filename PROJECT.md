@@ -6,8 +6,8 @@ This file explains what the project is, how each part works, what we have measur
 
 ## Status and next step
 
-- **Done:** step 10: 635 teacher transcripts from train cases, and thinking stays off for the 9B (section 7.6).
-- **Next:** step 11: adapter trained (`runs/sft/lora/adapter`, D-017; val loss 0.595 → 0.314 over 3 epochs, 34 min on one H200). Serve it with vLLM and judge it on dev against the base 9B (57 on-call cases × 3 runs).
+- **Done:** step 11: LoRA SFT lifts the 9B from 0.78 to 0.88 AC@1 on dev (paired +0.11 [+0.05, +0.18], 57 cases × 3 runs), 5× faster per run (section 7.7).
+- **Next:** step 12: GRPO from the SFT adapter (design brief first: reward recipe, group size, resumable checkpoints).
 - **Open issues:**
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - `onset views --modes widedelay` alone overwrites `oncall-<ds>.alerts.csv` with only the wide-delay column; build wide delay together with on-call.
@@ -437,6 +437,27 @@ Haiku and Opus on the 57 paged train cases (D-016), on-call and wide delay, over
 
 **Thinking re-check** (Qwen3.5-9B, D-008), 57 on-call dev cases × 3 runs, paired with the thinking-off runs; 1 H200-hour: AC@1 0.78 → 0.78 (+0.00 [−0.05, +0.06]), AC@3 0.87 → 0.90 (+0.04 [+0.00, +0.08]), at 1.9× the time and output tokens. Thinking stays off.
 
+### 7.7 Step 11: LoRA SFT of Qwen3.5-9B, judged on dev
+
+Training (D-017): 411 transcripts from 52 train cases (at most 8 per case; 3 short cases topped up with 24 Haiku runs, $0.18), 40 from 5 held-out train cases for validation loss. LoRA r=16 on the language layers, 3 epochs, 34 min on one H200. Validation loss 0.595 (after 4 steps) → 0.352 → 0.320 → 0.314; epoch 3 kept.
+
+Dev, 57 on-call cases × 3 runs each, paired with the base 9B's runs on the same cases (same tools, prompt and vLLM 0.32; adapter served with `--enable-lora`). About 1.5 H200-hours for the whole step, smoke tests included.
+
+| | Base 9B | SFT 9B | Paired gap [95% CI, bootstrap over cases] |
+|---|---|---|---|
+| AC@1 | 0.78 | **0.88** | +0.11 [+0.05, +0.18]; 10 cases better, 0 worse |
+| AC@1 per run | 0.77 / 0.77 / 0.79 | 0.89 / 0.86 / 0.89 | |
+| AC@3 | 0.87 | 0.90 | +0.04 [+0.01, +0.08] |
+| Fault type right (ind@1) | 0.44 | 0.61 | +0.17 [+0.09, +0.25] |
+| Correct and supported | 0.77 | 0.87 | +0.10 [+0.05, +0.16] |
+| Tool calls / run (median) | 25 | 9 | |
+| Seconds / run (median) | 24 | 5 | |
+| Output tokens / run (median) | 3,233 | 442 | |
+
+- **SFT clearly beats the base on dev**, the step 11 bar. Most of the gain is on Online Boutique (0.68 → 0.87); Sock Shop was already high (0.88 → 0.89). 3 Sock Shop cases are wrong in every run for both models.
+- **It investigates like the teachers, more briefly:** every run ranks anomalies before it looks at the root's data (0% go straight to the root, same as the base), and it reaches the root by call 4 instead of 6. A hand read of 11 runs: the reasoning cites real values from the tools. The misses are plausible confusions (a short CPU blip at `adservice`, `redis` disk I/O). The shortest runs check only 1–2 suspects before submitting, as Opus does.
+- **Read with care:** every dev case has a twin in train, the same fault at the same service (D-012). So this gain is on seen systems and seen kinds of fault. Whether the skill carries over to a new system is measured only on Train Ticket in the test split (step 13).
+
 ## 8. Build plan
 
 About three weeks of focused work, in 16 steps. Each step lists what it teaches and the decision it needs, with Claude's pick. Each phase ends with something that runs and can be shown. Phase 3 is the most likely to run long.
@@ -499,7 +520,7 @@ Leak audit, oracle and on-call views, the MCP server, and Claude and Qwen runs o
 10. **Collect teacher runs (done, D-016).** Run Opus and Haiku on training cases, with several alert offsets each, and keep the runs that are correct and supported.
    - Learn: what makes training data good.
    - Decide: how many runs, and what counts as good. *Pick: correct and supported only, a few hundred runs.*
-11. **Fine-tune the picked model with LoRA on those runs (SFT)** on the cluster, then evaluate it.
+11. **Fine-tune the picked model with LoRA on those runs (SFT)** on the cluster, then evaluate it (done, D-017).
     - Learn: fine-tuning, LoRA, and GPU jobs on Slurm.
     - Decide: when it is good enough to move on. *Pick: when it clearly beats the base model on the dev split (never the test split).*
 12. **Run GRPO** with TRL and vLLM. Save checkpoints that let a run resume across 8-hour jobs, and read sample runs at every eval.
