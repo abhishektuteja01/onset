@@ -28,6 +28,7 @@ grpo = [
     "vllm @ https://github.com/vllm-project/vllm/releases/download/v0.32.0/vllm-0.32.0+cu129-cp38-abi3-manylinux_2_28_x86_64.whl ; sys_platform == 'linux'",
     "torchvision ; sys_platform == 'linux'",   # direct, so it comes from the cu129 index like torch
     "torchaudio ; sys_platform == 'linux'",    # same: a PyPI build fails to load against the cu129 torch
+    "torchcodec ; sys_platform == 'linux'",    # same (vLLM imports it for audio media at startup)
 ]
 
 [build-system]
@@ -42,6 +43,7 @@ rcaeval = { path = "third_party/RCAEval", editable = true }
 torch = [{ index = "pytorch-cu129", marker = "sys_platform == 'linux'" }]   # CUDA 12.9 build; runs on Explorer's 12.8 driver
 torchvision = [{ index = "pytorch-cu129", marker = "sys_platform == 'linux'" }]
 torchaudio = [{ index = "pytorch-cu129", marker = "sys_platform == 'linux'" }]
+torchcodec = [{ index = "pytorch-cu129", marker = "sys_platform == 'linux'" }]
 
 [[tool.uv.index]]
 name = "pytorch-cu129"

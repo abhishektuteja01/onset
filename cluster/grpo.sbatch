@@ -31,7 +31,7 @@ $UV sync -q --frozen --group grpo || { echo "SYNC_FAILED"; exit 1; }
 $UV run --no-sync python -c "import torchaudio" 2>/dev/null || { echo "torchaudio does not load: removing it"; $UV pip uninstall -q torchaudio; }
 echo "NODE $(hostname) OUT=$OUT ARGS=$* TASK=${SLURM_ARRAY_TASK_ID:-}"
 nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader
-$UV run --no-sync python -c "import torch, transformers, trl, vllm, peft; print('torch', torch.__version__, '| transformers', transformers.__version__, '| trl', trl.__version__, '| vllm', vllm.__version__, '| peft', peft.__version__)" \
+$UV run --no-sync python -c "import torch, transformers, trl, vllm, peft; from trl import GRPOTrainer; from vllm import LLM; print('torch', torch.__version__, '| transformers', transformers.__version__, '| trl', trl.__version__, '| vllm', vllm.__version__, '| peft', peft.__version__)" \
   || { echo "IMPORT_FAILED"; exit 1; }
 $UV run --no-sync onset grpo-train --out "$OUT" "$@"
 STATUS=$?
