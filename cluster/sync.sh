@@ -15,6 +15,8 @@ case "${1:-}" in
     rsync -a --delete --exclude .git --exclude RCAEval.egg-info third_party/RCAEval "$HOST:$DIR/third_party/"
     # SFT transcripts: train cases only, no answer fields (tests/test_sft.py); 15 MB
     [ -f runs/sft/train.jsonl ] && rsync -aR runs/sft/train.jsonl "$HOST:$DIR/"
+    # GRPO reward table: train cases only, root service and indicator (onset/eval/reward_table.py); never under views/
+    [ -f runs/grpo/reward_table.json ] && rsync -aR runs/grpo/reward_table.json "$HOST:$DIR/"
     ;;
   pull)
     mkdir -p runs && rsync -a "$HOST:$DIR/runs/${2:?split}" runs/

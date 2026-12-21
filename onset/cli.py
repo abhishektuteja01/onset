@@ -1,4 +1,4 @@
-"""The one command: uv run onset <audit|views|split|run|prior|run-local|local-check|serve-env|score|shortcut|sft-data|sft-train> [--config path]."""
+"""The one command: uv run onset <audit|views|split|run|prior|run-local|local-check|serve-env|score|shortcut|sft-data|sft-train|grpo-table|grpo-train> [--config path]."""
 
 import argparse
 import json
@@ -225,6 +225,19 @@ def cmd_sft_data(cfg, a):
           f"with readable thinking text: {sum(1 for r in think if r['thinking_chars'])}")
 
 
+def cmd_grpo_table(cfg, a):
+    from onset.eval.reward_table import write_table
+
+    path, n = write_table(cfg)
+    print(f"reward table: {n} train cases -> {path}")
+
+
+def cmd_grpo_train(cfg, a):
+    from onset.train.grpo import train
+
+    train(cfg, a.out or cfg["paths"]["grpo"] / "run", a.max_steps)
+
+
 def cmd_sft_train(cfg, a):
     from onset.train.lora import train
 
@@ -282,6 +295,10 @@ def main(argv=None):
     sub.add_parser("score", help="grade every run, rebuild the runs/onset.duckdb results store")
     sub.add_parser("shortcut", help="how much the alert delay gives away: BARO pivots and agent pivot moves")
     sub.add_parser("sft-data", help="teacher runs that are correct and supported -> SFT transcripts (run `score` first)")
+    sub.add_parser("grpo-table", help="GRPO reward table from train answers -> runs/grpo/reward_table.json (laptop)")
+    gt = sub.add_parser("grpo-train", help="GRPO from the SFT adapter, [grpo] settings (GPU node; resumes in --out)")
+    gt.add_argument("--out", help="checkpoints and adapter folder (default: <paths.grpo>/run)")
+    gt.add_argument("--max-steps", type=int, help="stop after N steps (smoke test)")
     st = sub.add_parser("sft-train", help="LoRA SFT of [sft.train] base on runs/sft/train.jsonl (GPU node; resumes in --out)")
     st.add_argument("--out", help="adapter and checkpoints folder (default: <paths.sft>/lora)")
     st.add_argument("--max-steps", type=int, help="stop after N optimizer steps, evaluating and saving there (smoke test)")
@@ -290,7 +307,7 @@ def main(argv=None):
     {"audit": cmd_audit, "views": cmd_views, "split": cmd_split, "run": cmd_run, "run-local": cmd_run_local,
      "local-check": cmd_local_check, "prior": cmd_prior, "serve-env": cmd_serve_env, "score": cmd_score,
      "shortcut": cmd_shortcut, "sft-data": cmd_sft_data,
-     "sft-train": cmd_sft_train}[a.cmd](cfg, a)
+     "sft-train": cmd_sft_train, "grpo-table": cmd_grpo_table, "grpo-train": cmd_grpo_train}[a.cmd](cfg, a)
 
 
 if __name__ == "__main__":

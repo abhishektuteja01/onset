@@ -22,7 +22,7 @@ UV=~/.local/bin/uv
 WORK=/tmp/$USER-onset-$SLURM_JOB_ID
 export UV_CACHE_DIR=/tmp/$USER-uvcache HF_HOME=/tmp/$USER-hf UV_PROJECT_ENVIRONMENT=$WORK/.venv
 trap 'rm -rf $WORK' EXIT TERM
-mkdir -p $WORK "$OUT" && rsync -a --exclude .venv --exclude ckpt --exclude runs "$ONSET/" $WORK/ && cd $WORK || exit 1
+mkdir -p $WORK "$OUT" && rsync -a --exclude .venv --exclude ckpt --exclude runs --exclude views "$ONSET/" $WORK/ && cd $WORK || exit 1
 [ -f "$ONSET/runs/sft/train.jsonl" ] && mkdir -p runs/sft && cp "$ONSET/runs/sft/train.jsonl" runs/sft/
 [ -f runs/sft/train.jsonl ] || { echo "NO_SFT_DATA: run cluster/sync.sh push"; exit 1; }
 $UV sync -q --frozen --group train || { echo "SYNC_FAILED"; exit 1; }
