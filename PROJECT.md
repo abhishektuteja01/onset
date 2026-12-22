@@ -6,8 +6,8 @@ This file explains what the project is, how each part works, what we have measur
 
 ## Status and next step
 
-- **Done:** step 11: LoRA SFT lifts the 9B from 0.78 to 0.88 AC@1 on dev (paired +0.11 [+0.05, +0.18], 57 cases × 3 runs), 5× faster per run (section 7.7).
-- **Next:** step 12: GRPO from the SFT adapter (design brief first: reward recipe, group size, resumable checkpoints).
+- **Done:** step 12: GRPO lifts the SFT 9B from 0.88 to 0.94 AC@1 on dev (paired +0.05 [+0.02, +0.10], 6 cases better, 0 worse; 57 cases × 3 runs), every correct run evidence-backed (section 7.8).
+- **Next:** step 13: final exam on the test split: base vs SFT vs SFT + GRPO vs Claude (design brief first).
 - **Open issues:**
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - `onset views --modes widedelay` alone overwrites `oncall-<ds>.alerts.csv` with only the wide-delay column; build wide delay together with on-call.
@@ -458,6 +458,37 @@ Dev, 57 on-call cases × 3 runs each, paired with the base 9B's runs on the same
 - **It investigates like the teachers, more briefly:** every run ranks anomalies before it looks at the root's data (0% go straight to the root, same as the base), and it reaches the root by call 4 instead of 6. A hand read of 11 runs: the reasoning cites real values from the tools. The misses are plausible confusions (a short CPU blip at `adservice`, `redis` disk I/O). The shortest runs check only 1–2 suspects before submitting, as Opus does.
 - **Read with care:** every dev case has a twin in train, the same fault at the same service (D-012). So this gain is on seen systems and seen kinds of fault. Whether the skill carries over to a new system is measured only on Train Ticket in the test split (step 13).
 
+### 7.8 Step 12: GRPO from the SFT adapter, judged on dev
+
+Training (D-018): TRL 1.20 `GRPOTrainer` with colocated vLLM on one H200, continuing the SFT LoRA. Prompts are train views from seeds 8–15, kept only for the 45 (case, mode) pairs where 8 probe runs of the SFT adapter earned different rewards (69 of 114 pairs were already constant): 347 prompts over 32 cases. 200 steps × 8 prompts × 8 rollouts (12,800 rollouts), lr 5e-6, no KL. 13.4 H200-hours over 3 chained 8-hour jobs; about 16 H200-hours for the step with the probe, smoke tests and dev evals; $0 API.
+
+Two setup bugs were found by the smoke runs and fixed before the real run: (1) TRL's default sequence-level importance-sampling correction, fed by a presence penalty that vLLM puts in its logprobs and the trainer does not, scaled the loss by ~0.006. Dropping the penalty from rollouts and correcting per token brought the vLLM-vs-trainer gap from 0.037 to 0.006 per token and the gradient norm from 0.0007 to ~0.18. (2) TRL's tool loop has no end, so the model kept calling `submit` after it was accepted; rollouts now end at the accepted submit, as eval does.
+
+| Steps | Train reward | Calls / rollout | Tokens / rollout | Groups with one reward |
+|---|---|---|---|---|
+| 1–20 | 0.90 | 11.3 | 570 | 14% |
+| 81–100 | 1.05 | 10.6 | 483 | 49% |
+| 181–200 | 1.07 | 10.1 | 455 | 56% |
+
+Validation reward (5 held-out train cases, 80 rollouts) was 1.10 at the start and stayed at 1.18–1.19 (max 1.2) from step 40: too easy to choose a checkpoint, so the final adapter is the one judged. Train reward stopped rising near step 120, as more than half the groups reached a single reward and stopped giving a gradient.
+
+Dev, 57 on-call cases × 3 runs, paired with the SFT adapter's runs (same tools, prompt, vLLM 0.32 and eval sampling, presence penalty included):
+
+| | Base 9B | SFT 9B | SFT + GRPO 9B | GRPO vs SFT [95% CI, bootstrap over cases] |
+|---|---|---|---|---|
+| AC@1 | 0.78 | 0.88 | **0.94** | +0.05 [+0.02, +0.10]; 6 cases better, 0 worse |
+| AC@1 per run | 0.77 / 0.77 / 0.79 | 0.89 / 0.86 / 0.89 | 0.96 / 0.91 / 0.93 | |
+| AC@3 | 0.87 | 0.90 | 0.94 | +0.04 [+0.01, +0.08] |
+| Fault type right (ind@1) | 0.44 | 0.61 | 0.69 | +0.08 [+0.02, +0.14]; 12 better, 4 worse |
+| Correct and supported | 0.77 | 0.87 | **0.94** | +0.06 [+0.02, +0.11] |
+| Tool calls / run (median) | 25 | 9 | 8 | |
+| Seconds / run (median) | 24 | 5 | 4 | |
+| Output tokens / run (median) | 3,233 | 442 | 376 | |
+
+- **GRPO beats SFT on dev**, the step 12 bar, and no case got worse. Against the base 9B the gain is +0.16 [+0.08, +0.25] AC@1. Most of it is again on Online Boutique (0.87 → 0.95); Sock Shop 0.89 → 0.92.
+- **It learned to check more, not to guess:** every correct run is backed by evidence check v1 (1.00, from 0.99), and AC@3 now equals AC@1: when it misses, the root is not in its top 3 either, so it is not hedging with a long list. A hand read of the 18 runs on the 6 cases that changed: the 12 right ones open the culprit's own data and argue from timing or from traces (a caller's outbound spans slow while the callees' own spans stay flat); the 6 wrong ones pick a loud downstream symptom (`shipping_cpu`, `orders_error`).
+- **Read with care:** dev shares (fault, service) cells with train (D-012), and GRPO trained on 32 of the train cases for about 4.6 passes. Transfer to a new system is the test split's question (step 13, Train Ticket).
+
 ## 8. Build plan
 
 About three weeks of focused work, in 16 steps. Each step lists what it teaches and the decision it needs, with Claude's pick. Each phase ends with something that runs and can be shown. Phase 3 is the most likely to run long.
@@ -523,7 +554,7 @@ Leak audit, oracle and on-call views, the MCP server, and Claude and Qwen runs o
 11. **Fine-tune the picked model with LoRA on those runs (SFT)** on the cluster, then evaluate it (done, D-017).
     - Learn: fine-tuning, LoRA, and GPU jobs on Slurm.
     - Decide: when it is good enough to move on. *Pick: when it clearly beats the base model on the dev split (never the test split).*
-12. **Run GRPO** with TRL and vLLM. Save checkpoints that let a run resume across 8-hour jobs, and read sample runs at every eval.
+12. **Run GRPO** with TRL and vLLM (done, D-018). Save checkpoints that let a run resume across 8-hour jobs, and read sample runs at every eval.
     - Learn: reinforcement learning, reward design, and reward hacking.
     - Decide: the reward recipe (credit for service, fault type and evidence; the tool-call budget) and the group size. *Pick: start from the draft in section 4.6, with groups of 8.*
 13. **Final exam:** base vs SFT vs SFT + GRPO vs Claude, on the test split.

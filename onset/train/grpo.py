@@ -137,6 +137,9 @@ def train(cfg, out, max_steps=None):
 
     g, t = cfg["grpo"], cfg["sft"]["train"]
     out = Path(out)
+    if (out / "adapter" / "adapter_config.json").exists():  # a chained slot after the run finished
+        print(f"already done -> {out / 'adapter'}", flush=True)
+        return
     table = json.loads((cfg["paths"]["grpo"] / "reward_table.json").read_text())
     train_rows, val_rows = rows(cfg, table)
     out.mkdir(parents=True, exist_ok=True)

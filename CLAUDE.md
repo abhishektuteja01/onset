@@ -64,6 +64,8 @@ uv run onset views --split train --seed 2 --modes oncall widedelay   # a view va
 uv run onset sft-data               # train teacher runs → runs/sft/train.jsonl + manifest.csv (run `score` first)
 uv run onset sft-train            # LoRA SFT, [sft.train] settings (GPU node; resumes in --out)
 sbatch cluster/train_sft.sbatch     # same, on an H200; checkpoints in /scratch/.../ckpt/sft-lora (--out-name, --max-steps N)
+uv run onset grpo-table             # train-case reward table -> runs/grpo/reward_table.json (laptop; push before GRPO)
+sbatch --array=1-3%1 cluster/grpo.sbatch   # GRPO from the SFT adapter, [grpo] settings; chained 8 h slots resume in ckpt/grpo
 uv run onset local-check --model X  # PASS/FAIL: vLLM on :8000 answers a tool call
 uv run onset run-local --model X    # a [[local.models]] model on a split (runs/<split>/<ds>/)
 sbatch cluster/run_local.sbatch X [run-local args]   # same, on a GPU node next to its own vLLM
