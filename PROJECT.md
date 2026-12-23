@@ -7,7 +7,7 @@ This file explains what the project is, how each part works, what we have measur
 ## Status and next step
 
 - **Done:** step 12: GRPO lifts the SFT 9B from 0.88 to 0.94 AC@1 on dev (paired +0.05 [+0.02, +0.10], 6 cases better, 0 worse; 57 cases × 3 runs), every correct run evidence-backed (section 7.8).
-- **Next:** step 13: final exam on the test split: base vs SFT vs SFT + GRPO vs Claude (design brief first).
+- **Next:** step 13: final exam on the test split: base vs SFT vs SFT + GRPO vs Claude (design brief first). The test runs of Opus, Haiku, Sonnet, base 9B, BARO and the prior postdate the last tool and prompt change (2026-12-18 16:49), so only the two trained models need runs ($0 API); the brief drafted on 2026-12-22 proposed on-call × 3 + wide delay × 3 for both, the plan's non-overlapping-CI bar, a pre-written list of comparisons, a rule-6 hand check of 10 TT runs, and an `onset compare` command (not yet approved).
 - **Open issues:**
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - `onset views --modes widedelay` alone overwrites `oncall-<ds>.alerts.csv` with only the wide-delay column; build wide delay together with on-call.
