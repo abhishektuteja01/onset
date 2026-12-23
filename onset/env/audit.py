@@ -87,8 +87,7 @@ def audit_views(cfg, modes=None):
     4. every file's time range sits inside the case's [data_start, data_end]
     5. every alert (oncall, widedelay) sits inside its window and not in the file's last min_tail_s seconds
     6. no page names a service other than the system's entry service (D-005)
-    Also prints where the true fault start falls inside each paged window: it should vary
-    from case to case, not sit at a fixed spot.
+    7. the true fault start does not sit at a fixed spot inside the paged windows (also printed)
     """
     from onset.env.alerts import entry_service
     from onset.env.views import ALERT_MODES, MODES, ROW_FILES, SERIES_FILES, LEAKY_KEYS, view_dir
@@ -140,6 +139,8 @@ def audit_views(cfg, modes=None):
             p = pd.Series(positions)
             print(f"{mode}: fault position inside the window (0 = start, 1 = end): "
                   f"min {p.min():.2f}, median {p.median():.2f}, max {p.max():.2f}, sd {p.std():.2f}")
+            if len(p) >= 3 and p.std() < cfg["window"]["min_position_sd"]:
+                problems.append(f"{mode}: the fault sits at the same spot in every window ({p.median():.2f})")
     print(f"view audit: {len(problems)} problem(s)")
     for p in problems:
         print("  -", p)

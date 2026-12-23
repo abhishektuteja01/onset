@@ -72,6 +72,7 @@ uv run onset run-local --model X    # a [[local.models]] model on a split (runs/
 sbatch cluster/run_local.sbatch X [run-local args]   # same, on a GPU node next to its own vLLM
 uv run onset app-calibrate          # app confidence: dev accuracy per (agreement, verified) bucket
 uv run onset app --case views/dev/oncall-re2-ob/cases/re2-ob-0001   # page -> note; --model haiku, --yes, --thread
+uv run onset gate                   # CI gate: leaks, replay grades, exam; --update (scoring changed), --pack (baselines re-run)
 uv run pytest                       # tests; data-dependent ones skip without views/ and runs/
 ```
 

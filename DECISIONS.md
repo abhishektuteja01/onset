@@ -139,3 +139,9 @@ Each entry gives:
 - Why: the step 13 score holds only for the inputs it was measured on; agreement plus a data check is cheap at $0.001 a run and can be calibrated, unlike the model's own stated certainty.
 - Instead of: LangGraph's prebuilt ReAct agent running the tools (new message and tool format, so 0.89 no longer applies); fixed triage nodes (furthest from training); one run with self-reported confidence.
 - Evidence: dev, qwen35-9b-grpo, 57 cases × 3 runs: all agree + verified 54 cases, 0.96 right; majority + verified 3 cases, 0.33. Other buckets have no dev cases, so they show "unknown".
+
+## D-021: The CI gate blocks on leaks, any changed grade, or a changed exam, and runs no model
+- 2026-12-23 · accepted (step 15)
+- Decision: `onset gate` runs on every push to `main` and every pull request. (1) Leaks: the real view code builds four fake incidents and the leak audit must pass, including that the fault's spot in the window varies. (2) Replay: 171 saved dev runs of the GRPO 9B must get exactly the grades in `tests/replay/grades.json`. (3) Exam: prompts, tool list and tool results on the fake incidents must match `tests/replay/exam.json`. Intended changes go through `--update` (scoring) or `--pack` (exam, after re-running the baselines), so they show in the diff. The replay file carries the answers of its 57 dev cases; only eval code reads it, and it never goes to the cluster.
+- Why: saved runs cannot react to a prompt or tool change, so replay alone tests only the scorer; the exam check enforces "re-run baselines after changing prompt or tools". Exact grades, not the average: a too-generous scorer raises the score, and two opposite changes cancel out.
+- Instead of: replay score only, blocking on a drop (the original plan); live Haiku runs per pull request (cost, an API key, and too few cases to block on).

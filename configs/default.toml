@@ -8,6 +8,7 @@ runs = "runs"                 # one folder per <mode>-<model>, one subfolder per
 split = "configs/split.toml"  # frozen train/dev/test case ids, written once by `onset split`
 grpo = "runs/grpo"            # GRPO reward table (train answers only, never under views/) and outputs
 sft = "runs/sft"              # SFT transcripts from teacher runs (`onset sft-data`): train.jsonl, manifest.csv
+replay = "tests/replay"       # CI gate: saved dev runs with answers, expected grades and exam; never copied to the cluster
 app = "runs/app"              # on-call app: notes, run records, checkpoints, calibration.json (`onset app`)
 
 [cases]
@@ -65,6 +66,7 @@ min_services = 2           # page only when at least this many services have a b
 before_alert_s = [480, 600]
 after_alert_s = [30, 120]
 min_tail_s = 60            # an alert never fires in the last minute of the file
+min_position_sd = 0.01     # audit: the fault's spot inside the window (0-1) must vary at least this much over the cases
 
 # Step 3 ablation arms, on the same cases as on-call. Their random draws use their own stream,
 # so adding them never moves an on-call window.
@@ -239,6 +241,10 @@ rank_min_baseline = 10         # fewer baseline samples than this: use every sam
 rank_floor_frac = 0.2          # scale floor, as a fraction of |baseline median|, so a flat series is not infinitely sensitive
 rank_floor_abs = 0.001         # absolute scale floor, for a series flat at zero
 rank_services = true           # also return by_service: each candidate service's best series and score
+
+# Step 15 CI gate (`onset gate`, D-021): whose on-call dev runs are saved in tests/replay/ and re-graded on every push.
+[gate]
+model = "qwen35-9b-grpo"
 
 # Step 14 on-call app (`onset app`, D-020). A page goes in, the graph runs `runs` investigations in parallel,
 # adds `extra_runs` more (at most `max_extra_rounds` times) when they disagree or the pick's own data shows no change,

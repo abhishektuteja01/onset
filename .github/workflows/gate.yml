@@ -1,0 +1,29 @@
+# The eval gate (D-021): the tests, then the leak, replay and exam checks. No model, no secrets, no RCAEval data.
+# Tests that need the built views skip here; `onset audit` on the real views runs on the laptop.
+name: gate
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"   # no price-list fetch from GitHub
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - name: RCAEval at the pinned commit (PROJECT.md section 10)
+        run: |
+          git init -q third_party/RCAEval
+          git -C third_party/RCAEval fetch -q --depth 1 https://github.com/phamquiluan/RCAEval 3c3e25f3f50a511beb777117b63ead4acb8fdf5a
+          git -C third_party/RCAEval checkout -q FETCH_HEAD
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951   # v10.4.2
+      - run: uv sync --frozen
+      - run: uv run --no-sync onset gate
+      - run: uv run --no-sync pytest -q -rs
+        if: always()   # show test failures even when the gate already failed

@@ -7,8 +7,9 @@ This file explains what the project is, how each part works, what we have measur
 ## Status and next step
 
 - **Done:** step 14: `onset app` runs a page through a LangGraph graph (3 parallel runs, extra runs on a split vote, evidence check on the pick, human approval) and writes an incident note (section 4.7, D-020). Smoke run with Haiku on re2-ob-0001: 3 of 3 agree, right service, about $0.016; the GRPO 9B on Explorer (job 12861838) gave the same root cause and evidence, 3 of 3.
-- **Next:** step 15: tracing (OpenTelemetry to Langfuse) and the CI eval gate; make the MCP server installable in Claude Code and Claude Desktop.
+- **Next:** step 15. The CI gate is built (section 4.8, D-021) and passes in a clean copy on the laptop; its first GitHub run waits for a push. Then: make the MCP server installable in Claude Code and Claude Desktop, then tracing (OpenTelemetry to Langfuse).
 - **Open issues:**
+  - The repo goes public after step 16. Until then a red gate only warns (GitHub blocks merges on private repos only with a paid plan). Before going public: check the git history for private details and RCAEval's data licence for `tests/replay/`, then require the `gate` check on `main`.
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - `onset views --modes widedelay` alone overwrites `oncall-<ds>.alerts.csv` with only the wide-delay column; build wide delay together with on-call.
   - Early false alarms are skipped, not shown (D-005). On OB the rebuild counted 2 early detector firings; on TT test the detector fired before the fault in 76 of 90 cases (68 services). Real on-call shows them; try that later.
@@ -235,7 +236,13 @@ Training uses a plain loop instead of LangGraph, so the environment does not dep
 
 ### 4.8 The eval gate (phase 4)
 
-On every pull request, CI (GitHub Actions) runs the checks that need no large data: the leak audit on task files, tests for the scorer and the evidence check, and a re-score of saved runs. Full model evals run on demand. They write every result, with its run settings, to a DuckDB file, so each table in the write-up comes from one query.
+On every push to `main` and every pull request, GitHub Actions (`.github/workflows/gate.yml`) runs the tests and `onset gate` (D-021). It needs no model, no secrets and no RCAEval data. Three checks:
+
+- **Leaks:** builds views of four fake incidents with the real view code and runs the leak audit on them.
+- **Replay:** re-grades 171 saved dev runs of the GRPO 9B (`tests/replay/runs.json.gz`). Any changed grade fails, up or down.
+- **Exam:** compares what the model sees on the fake incidents (prompts, tool list, tool results) with `tests/replay/exam.json`.
+
+After an intended scoring change, run `onset gate --update`. After an intended prompt or tool change, re-run the baselines, then `onset gate --pack`. The gate cannot say whether a new prompt is better: full model evals run on demand. The audits of the real views and split run on the laptop. All results go to a DuckDB file, so each table in the write-up comes from one query.
 
 ## 5. One case, start to finish
 
@@ -609,7 +616,7 @@ Leak audit, oracle and on-call views, the MCP server, and Claude and Qwen runs o
     - Decide: what the note shows, and which model runs it. *Pick: root cause, evidence, confidence and next step; the trained Qwen by default, with Claude as a setting.*
 15. **Add tracing and the CI eval gate,** and make the MCP server installable in Claude Code and Claude Desktop.
     - Learn: observability, and how to test AI systems automatically.
-    - Decide: what blocks a pull request. *Pick: any leak, or a drop in the replay score.*
+    - Decide: what blocks a pull request. *Pick: any leak, any changed grade on replay, or a changed exam (D-021).*
 16. **Write it up.** README results with charts, a short write-up, an upstream pull request adding on-call mode to RCAEval, and the LinkedIn post.
     - Learn: how to present results so others trust them.
     - Decide: the headline claim. *Pick: the strongest claim the numbers support, with n and cost beside it.*
@@ -636,8 +643,9 @@ onset/
   tools/             what the agent calls: toolkit.py (window, pivot), mcp_server.py (logs every call)
   agents/            prompts.py, claude.py (claude -p), local.py (vLLM models + local-check), baro.py
   eval/              the only code that reads answers: answers.py, cases.py (picks cases), split.py (builds the split),
-                     evidence.py (evidence check), calibrate.py (app confidence on dev), prior.py (no-telemetry prior), score.py (grades, rebuilds the DuckDB store)
-tests/               edge cases, leak checks, and equivalence with the phase 0 pilot
+                     evidence.py (evidence check), calibrate.py (app confidence on dev), gate.py (CI gate), prior.py (no-telemetry prior), score.py (grades, rebuilds the DuckDB store)
+tests/               edge cases and leak checks; replay/ holds the gate's saved dev runs, answers, grades and exam
+.github/workflows/   gate.yml: tests and `onset gate` on every push to main and pull request
 cluster/
   run_local.sbatch   serves a [[local.models]] model with vLLM and runs `onset run-local` next to it
   serve_qwen.sbatch  serves one model for a quick check (settings from the environment)

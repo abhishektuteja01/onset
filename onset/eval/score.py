@@ -22,6 +22,13 @@ def score_one(pred, answer, services):
             "submitted": int(bool(pred["ranks"]))}
 
 
+def grade(pred, records, answer, services, ev):
+    """score_one plus the evidence check, over the tool results the model saw."""
+    dropped = set(pred.get("dropped_seqs") or [])  # results cut on context overflow: the model never saw them
+    seen = records and [(c, r) for c, r in records if c["seq"] not in dropped]
+    return {**score_one(pred, answer, services), **check(seen, answer["service"], services, ev)}
+
+
 NO_RECORDS = ("baro", "prior")  # baselines with no tool records: one preds.jsonl, no evidence check
 
 
@@ -94,16 +101,14 @@ def score_scope(cfg, set_name, split):
             key = {"set": set_name, "dataset": cfg["cases"]["dataset"], "seed": cfg["cases"]["seed"], "mode": mode,
                    "model": model, "case": p["case_id"], "rep": rep}
             records = None if rec_dir is None else load_records(rec_dir)
-            dropped = set(p.get("dropped_seqs") or [])  # results cut on context overflow: the model never saw them
-            seen = records and [(c, r) for c, r in records if c["seq"] not in dropped]
+            dropped = set(p.get("dropped_seqs") or [])
             for c, r in records or []:
                 root_look, passes = (False, False) if c["seq"] in dropped else look(c, r, ans["service"], svcs, ev)
                 calls.append({**key, "seq": c["seq"], "tool": c["tool"], "args": json.dumps(c.get("args") or {}),
                               "ok": c["ok"], "root_look": root_look, "root_change": passes, "ms": c.get("ms")})
             rows.append({**key, "dir": str(rec_dir or d), "split": split.get(p["case_id"]), "fault": ans["fault"],
                          "page": page.get(p["case_id"]), "in_ablation": p["case_id"] in common,
-                         **score_one(p, ans, svcs),
-                         **({} if model in NO_RECORDS else check(seen, ans["service"], svcs, ev)),
+                         **(score_one(p, ans, svcs) if model in NO_RECORDS else grade(p, records, ans, svcs, ev)),
                          "stop": p.get("stop"), "calls": p.get("tool_calls", 0), "pivot_moves": p.get("pivot_moves", 0),
                          "cost": usage.get("cost_usd") or 0, "wall_s": usage.get("wall_time_s") or 0,
                          "input_tokens": usage.get("input_tokens"), "output_tokens": usage.get("output_tokens")})

@@ -1,0 +1,706 @@
+{
+ "prompts": {
+  "oncall/fake-1": [
+   "You are an SRE investigating a failure in a microservice system. Your job is to find the root cause: the service where the fault is, and what kind of fault it is.",
+   "",
+   "You see the system only through the tools. Work like this:",
+   "1. Call describe_case to see what is known, the telemetry window and the candidate services.",
+   "2. Call rank_anomalies on each available modality (metrics, logs, trace_latency, trace_errors) to find what changed after the pivot time. Tools compare before vs after the pivot; pass pivot=<unix seconds> to compare around a different time.",
+   "3. Do not trust a single ranking. Anomaly scores are noisy: some series move in every incident whatever the fault, so a high score alone is not proof. Pick your 3 to 5 strongest suspect services and check each one's own evidence with get_metric, trace_summary(service=...) and search_logs(service=...). Use call_graph to tell the service where a failure starts from the services that only feel its effects.",
+   "4. Before you submit, pull your top-ranked service's own data with get_metric or trace_summary(service=...) and check that it shows the fault. If it shows no change, check your next suspect instead. In submit's reasoning, cite the call that shows the fault in your top candidate.",
+   "5. Call submit with 5 to 10 candidates ranked most likely first. Each candidate is a service from candidate_services or a <service>_<indicator> metric name such as cartservice_cpu; the indicator (cpu, mem, diskio, socket, latency, ...) says what kind of fault you believe it is, so name the metric that best shows the fault first.",
+   "",
+   "Take the tool calls you need to be confident; your investigation ends when submit is accepted.",
+   "",
+   "Case fake-1: You were paged about the Online Boutique system. An alert fired at 1708474817 (Unix seconds): \"[FIRING] frontend p90 latency 4.0x baseline for 1m\". The problem started at an unknown time before the alert. The alert time is the default pivot. It is now 1708474898. Telemetry covers 1708474323 to 1708474898 (Unix seconds). Investigate with the tools and submit your ranking."
+  ],
+  "oncall/fake-2": [
+   "You are an SRE investigating a failure in a microservice system. Your job is to find the root cause: the service where the fault is, and what kind of fault it is.",
+   "",
+   "You see the system only through the tools. Work like this:",
+   "1. Call describe_case to see what is known, the telemetry window and the candidate services.",
+   "2. Call rank_anomalies on each available modality (metrics, logs, trace_latency, trace_errors) to find what changed after the pivot time. Tools compare before vs after the pivot; pass pivot=<unix seconds> to compare around a different time.",
+   "3. Do not trust a single ranking. Anomaly scores are noisy: some series move in every incident whatever the fault, so a high score alone is not proof. Pick your 3 to 5 strongest suspect services and check each one's own evidence with get_metric, trace_summary(service=...) and search_logs(service=...). Use call_graph to tell the service where a failure starts from the services that only feel its effects.",
+   "4. Before you submit, pull your top-ranked service's own data with get_metric or trace_summary(service=...) and check that it shows the fault. If it shows no change, check your next suspect instead. In submit's reasoning, cite the call that shows the fault in your top candidate.",
+   "5. Call submit with 5 to 10 candidates ranked most likely first. Each candidate is a service from candidate_services or a <service>_<indicator> metric name such as cartservice_cpu; the indicator (cpu, mem, diskio, socket, latency, ...) says what kind of fault you believe it is, so name the metric that best shows the fault first.",
+   "",
+   "Take the tool calls you need to be confident; your investigation ends when submit is accepted.",
+   "",
+   "Case fake-2: You were paged about the Online Boutique system. An alert fired at 1708474866 (Unix seconds): \"[FIRING] frontend p90 latency 4.0x baseline for 1m\". The problem started at an unknown time before the alert. The alert time is the default pivot. It is now 1708474907. Telemetry covers 1708474343 to 1708474907 (Unix seconds). Investigate with the tools and submit your ranking."
+  ],
+  "oncall/fake-3": [
+   "You are an SRE investigating a failure in a microservice system. Your job is to find the root cause: the service where the fault is, and what kind of fault it is.",
+   "",
+   "You see the system only through the tools. Work like this:",
+   "1. Call describe_case to see what is known, the telemetry window and the candidate services.",
+   "2. Call rank_anomalies on each available modality (metrics, logs, trace_latency, trace_errors) to find what changed after the pivot time. Tools compare before vs after the pivot; pass pivot=<unix seconds> to compare around a different time.",
+   "3. Do not trust a single ranking. Anomaly scores are noisy: some series move in every incident whatever the fault, so a high score alone is not proof. Pick your 3 to 5 strongest suspect services and check each one's own evidence with get_metric, trace_summary(service=...) and search_logs(service=...). Use call_graph to tell the service where a failure starts from the services that only feel its effects.",
+   "4. Before you submit, pull your top-ranked service's own data with get_metric or trace_summary(service=...) and check that it shows the fault. If it shows no change, check your next suspect instead. In submit's reasoning, cite the call that shows the fault in your top candidate.",
+   "5. Call submit with 5 to 10 candidates ranked most likely first. Each candidate is a service from candidate_services or a <service>_<indicator> metric name such as cartservice_cpu; the indicator (cpu, mem, diskio, socket, latency, ...) says what kind of fault you believe it is, so name the metric that best shows the fault first.",
+   "",
+   "Take the tool calls you need to be confident; your investigation ends when submit is accepted.",
+   "",
+   "Case fake-3: You were paged about the Online Boutique system. An alert fired at 1708474843 (Unix seconds): \"[FIRING] frontend p90 latency 4.0x baseline for 1m\". The problem started at an unknown time before the alert. The alert time is the default pivot. It is now 1708474877. Telemetry covers 1708474265 to 1708474877 (Unix seconds). Investigate with the tools and submit your ranking."
+  ],
+  "oncall/fake-4": [
+   "You are an SRE investigating a failure in a microservice system. Your job is to find the root cause: the service where the fault is, and what kind of fault it is.",
+   "",
+   "You see the system only through the tools. Work like this:",
+   "1. Call describe_case to see what is known, the telemetry window and the candidate services.",
+   "2. Call rank_anomalies on each available modality (metrics, logs, trace_latency, trace_errors) to find what changed after the pivot time. Tools compare before vs after the pivot; pass pivot=<unix seconds> to compare around a different time.",
+   "3. Do not trust a single ranking. Anomaly scores are noisy: some series move in every incident whatever the fault, so a high score alone is not proof. Pick your 3 to 5 strongest suspect services and check each one's own evidence with get_metric, trace_summary(service=...) and search_logs(service=...). Use call_graph to tell the service where a failure starts from the services that only feel its effects.",
+   "4. Before you submit, pull your top-ranked service's own data with get_metric or trace_summary(service=...) and check that it shows the fault. If it shows no change, check your next suspect instead. In submit's reasoning, cite the call that shows the fault in your top candidate.",
+   "5. Call submit with 5 to 10 candidates ranked most likely first. Each candidate is a service from candidate_services or a <service>_<indicator> metric name such as cartservice_cpu; the indicator (cpu, mem, diskio, socket, latency, ...) says what kind of fault you believe it is, so name the metric that best shows the fault first.",
+   "",
+   "Take the tool calls you need to be confident; your investigation ends when submit is accepted.",
+   "",
+   "Case fake-4: You were paged about the Online Boutique system. An alert fired at 1708474870 (Unix seconds): \"[FIRING] frontend p90 latency 4.0x baseline for 1m\". The problem started at an unknown time before the alert. The alert time is the default pivot. It is now 1708474933. Telemetry covers 1708474381 to 1708474933 (Unix seconds). Investigate with the tools and submit your ranking."
+  ],
+  "widedelay/fake-1": [
+   "You are an SRE investigating a failure in a microservice system. Your job is to find the root cause: the service where the fault is, and what kind of fault it is.",
+   "",
+   "You see the system only through the tools. Work like this:",
+   "1. Call describe_case to see what is known, the telemetry window and the candidate services.",
+   "2. Call rank_anomalies on each available modality (metrics, logs, trace_latency, trace_errors) to find what changed after the pivot time. Tools compare before vs after the pivot; pass pivot=<unix seconds> to compare around a different time.",
+   "3. Do not trust a single ranking. Anomaly scores are noisy: some series move in every incident whatever the fault, so a high score alone is not proof. Pick your 3 to 5 strongest suspect services and check each one's own evidence with get_metric, trace_summary(service=...) and search_logs(service=...). Use call_graph to tell the service where a failure starts from the services that only feel its effects.",
+   "4. Before you submit, pull your top-ranked service's own data with get_metric or trace_summary(service=...) and check that it shows the fault. If it shows no change, check your next suspect instead. In submit's reasoning, cite the call that shows the fault in your top candidate.",
+   "5. Call submit with 5 to 10 candidates ranked most likely first. Each candidate is a service from candidate_services or a <service>_<indicator> metric name such as cartservice_cpu; the indicator (cpu, mem, diskio, socket, latency, ...) says what kind of fault you believe it is, so name the metric that best shows the fault first.",
+   "",
+   "Take the tool calls you need to be confident; your investigation ends when submit is accepted.",
+   "",
+   "Case fake-1: You were paged about the Online Boutique system. An alert fired at 1708474819 (Unix seconds): \"[FIRING] frontend p90 latency 4.0x baseline for 1m\". The problem started at an unknown time before the alert. The alert time is the default pivot. It is now 1708474875. Telemetry covers 1708474101 to 1708474875 (Unix seconds). Investigate with the tools and submit your ranking."
+  ],
+  "widedelay/fake-2": [
+   "You are an SRE investigating a failure in a microservice system. Your job is to find the root cause: the service where the fault is, and what kind of fault it is.",
+   "",
+   "You see the system only through the tools. Work like this:",
+   "1. Call describe_case to see what is known, the telemetry window and the candidate services.",
+   "2. Call rank_anomalies on each available modality (metrics, logs, trace_latency, trace_errors) to find what changed after the pivot time. Tools compare before vs after the pivot; pass pivot=<unix seconds> to compare around a different time.",
+   "3. Do not trust a single ranking. Anomaly scores are noisy: some series move in every incident whatever the fault, so a high score alone is not proof. Pick your 3 to 5 strongest suspect services and check each one's own evidence with get_metric, trace_summary(service=...) and search_logs(service=...). Use call_graph to tell the service where a failure starts from the services that only feel its effects.",
+   "4. Before you submit, pull your top-ranked service's own data with get_metric or trace_summary(service=...) and check that it shows the fault. If it shows no change, check your next suspect instead. In submit's reasoning, cite the call that shows the fault in your top candidate.",
+   "5. Call submit with 5 to 10 candidates ranked most likely first. Each candidate is a service from candidate_services or a <service>_<indicator> metric name such as cartservice_cpu; the indicator (cpu, mem, diskio, socket, latency, ...) says what kind of fault you believe it is, so name the metric that best shows the fault first.",
+   "",
+   "Take the tool calls you need to be confident; your investigation ends when submit is accepted.",
+   "",
+   "Case fake-2: You were paged about the Online Boutique system. An alert fired at 1708475007 (Unix seconds): \"[FIRING] frontend p90 latency 4.0x baseline for 1m\". The problem started at an unknown time before the alert. The alert time is the default pivot. It is now 1708475072. Telemetry covers 1708474303 to 1708475072 (Unix seconds). Investigate with the tools and submit your ranking."
+  ],
+  "widedelay/fake-3": [
+   "You are an SRE investigating a failure in a microservice system. Your job is to find the root cause: the service where the fault is, and what kind of fault it is.",
+   "",
+   "You see the system only through the tools. Work like this:",
+   "1. Call describe_case to see what is known, the telemetry window and the candidate services.",
+   "2. Call rank_anomalies on each available modality (metrics, logs, trace_latency, trace_errors) to find what changed after the pivot time. Tools compare before vs after the pivot; pass pivot=<unix seconds> to compare around a different time.",
+   "3. Do not trust a single ranking. Anomaly scores are noisy: some series move in every incident whatever the fault, so a high score alone is not proof. Pick your 3 to 5 strongest suspect services and check each one's own evidence with get_metric, trace_summary(service=...) and search_logs(service=...). Use call_graph to tell the service where a failure starts from the services that only feel its effects.",
+   "4. Before you submit, pull your top-ranked service's own data with get_metric or trace_summary(service=...) and check that it shows the fault. If it shows no change, check your next suspect instead. In submit's reasoning, cite the call that shows the fault in your top candidate.",
+   "5. Call submit with 5 to 10 candidates ranked most likely first. Each candidate is a service from candidate_services or a <service>_<indicator> metric name such as cartservice_cpu; the indicator (cpu, mem, diskio, socket, latency, ...) says what kind of fault you believe it is, so name the metric that best shows the fault first.",
+   "",
+   "Take the tool calls you need to be confident; your investigation ends when submit is accepted.",
+   "",
+   "Case fake-3: You were paged about the Online Boutique system. An alert fired at 1708474973 (Unix seconds): \"[FIRING] frontend p90 latency 4.0x baseline for 1m\". The problem started at an unknown time before the alert. The alert time is the default pivot. It is now 1708475088. Telemetry covers 1708474326 to 1708475088 (Unix seconds). Investigate with the tools and submit your ranking."
+  ],
+  "widedelay/fake-4": [
+   "You are an SRE investigating a failure in a microservice system. Your job is to find the root cause: the service where the fault is, and what kind of fault it is.",
+   "",
+   "You see the system only through the tools. Work like this:",
+   "1. Call describe_case to see what is known, the telemetry window and the candidate services.",
+   "2. Call rank_anomalies on each available modality (metrics, logs, trace_latency, trace_errors) to find what changed after the pivot time. Tools compare before vs after the pivot; pass pivot=<unix seconds> to compare around a different time.",
+   "3. Do not trust a single ranking. Anomaly scores are noisy: some series move in every incident whatever the fault, so a high score alone is not proof. Pick your 3 to 5 strongest suspect services and check each one's own evidence with get_metric, trace_summary(service=...) and search_logs(service=...). Use call_graph to tell the service where a failure starts from the services that only feel its effects.",
+   "4. Before you submit, pull your top-ranked service's own data with get_metric or trace_summary(service=...) and check that it shows the fault. If it shows no change, check your next suspect instead. In submit's reasoning, cite the call that shows the fault in your top candidate.",
+   "5. Call submit with 5 to 10 candidates ranked most likely first. Each candidate is a service from candidate_services or a <service>_<indicator> metric name such as cartservice_cpu; the indicator (cpu, mem, diskio, socket, latency, ...) says what kind of fault you believe it is, so name the metric that best shows the fault first.",
+   "",
+   "Take the tool calls you need to be confident; your investigation ends when submit is accepted.",
+   "",
+   "Case fake-4: You were paged about the Online Boutique system. An alert fired at 1708474784 (Unix seconds): \"[FIRING] frontend p90 latency 4.0x baseline for 1m\". The problem started at an unknown time before the alert. The alert time is the default pivot. It is now 1708474821. Telemetry covers 1708474081 to 1708474821 (Unix seconds). Investigate with the tools and submit your ranking."
+  ]
+ },
+ "tools": [
+  {
+   "name": "describe_case",
+   "description": "Overview of the case: system, what is known about when the problem started, the telemetry window, available telemetry and candidate services. Call this first.",
+   "parameters": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  {
+   "name": "list_metrics",
+   "description": "Metric names. Without a service, the indicator suffixes per service; with a service, that service's full metric names.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "service": {
+      "type": "string",
+      "description": "Only this service's metrics."
+     }
+    }
+   }
+  },
+  {
+   "name": "get_metric",
+   "description": "One metric over time, averaged into at most `points` buckets, with its mean and max before and after the pivot time.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "Metric name, e.g. cartservice_cpu."
+     },
+     "start": {
+      "type": "integer",
+      "description": "Unix seconds (default: window start)."
+     },
+     "end": {
+      "type": "integer",
+      "description": "Unix seconds (default: window end)."
+     },
+     "points": {
+      "type": "integer",
+      "description": "Number of buckets (default 40, max 120)."
+     },
+     "pivot": {
+      "type": "integer",
+      "description": "Unix seconds to split before/after at. Defaults to the case's pivot time."
+     }
+    },
+    "required": [
+     "name"
+    ]
+   }
+  },
+  {
+   "name": "rank_anomalies",
+   "description": "Series ranked by how far they rise after the pivot time. For metrics, the score is the peak after the pivot minus the normal level, divided by the series' normal range before the pivot, so a series that bursts in normal times scores low; by_service gives each candidate service's best series. Other modalities use a robust z-score. modality: metrics, logs (log template counts), trace_latency or trace_errors.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "modality": {
+      "type": "string",
+      "enum": [
+       "metrics",
+       "logs",
+       "trace_latency",
+       "trace_errors"
+      ]
+     },
+     "top_k": {
+      "type": "integer",
+      "description": "Number of series to return (default 20, max 100)."
+     },
+     "pivot": {
+      "type": "integer",
+      "description": "Unix seconds to split before/after at. Defaults to the case's pivot time."
+     }
+    }
+   }
+  },
+  {
+   "name": "search_logs",
+   "description": "Log lines matching a case-insensitive regex, optionally for one service, grouped by message pattern with counts before and after the pivot time, largest increase first.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "service": {
+      "type": "string"
+     },
+     "pattern": {
+      "type": "string",
+      "description": "Regex, e.g. 'error|exception|timeout'."
+     },
+     "start": {
+      "type": "integer"
+     },
+     "end": {
+      "type": "integer"
+     },
+     "limit": {
+      "type": "integer",
+      "description": "Number of groups (default 20, max 50)."
+     },
+     "pivot": {
+      "type": "integer",
+      "description": "Unix seconds to split before/after at. Defaults to the case's pivot time."
+     }
+    }
+   }
+  },
+  {
+   "name": "trace_summary",
+   "description": "Per service and operation: requests, errors and p50/p90 latency (ms) before and after the pivot time, largest change first.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "service": {
+      "type": "string"
+     },
+     "start": {
+      "type": "integer"
+     },
+     "end": {
+      "type": "integer"
+     },
+     "top_k": {
+      "type": "integer",
+      "description": "Number of rows (default 20, max 100)."
+     },
+     "pivot": {
+      "type": "integer",
+      "description": "Unix seconds to split before/after at. Defaults to the case's pivot time."
+     }
+    }
+   }
+  },
+  {
+   "name": "call_graph",
+   "description": "Which service calls which, with call counts, from the traces.",
+   "parameters": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  {
+   "name": "submit",
+   "description": "Submit the final answer: candidates ranked most likely root cause first, each a service from candidate_services or a <service>_<indicator> metric name. Ends the investigation.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "ranks": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reasoning": {
+      "type": "string",
+      "description": "One or two sentences on the evidence."
+     }
+    },
+    "required": [
+     "ranks"
+    ]
+   }
+  }
+ ],
+ "loop": {
+  "max_steps": 20,
+  "submit_retries": 2
+ },
+ "results": [
+  {
+   "call": "describe_case",
+   "args": {},
+   "result": {
+    "case_id": "fake-1",
+    "system": "Online Boutique",
+    "telemetry": {
+     "metrics": "1 s samples; use list_metrics, get_metric, rank_anomalies(metrics)",
+     "logs": "raw log lines; use search_logs",
+     "logts": "log template counts per 15 s; use rank_anomalies(logs)",
+     "traces": "spans; use trace_summary, call_graph",
+     "tracets_lat": "latency per operation per 15 s; use rank_anomalies(trace_latency)",
+     "tracets_err": "errors per operation per 15 s; use rank_anomalies(trace_errors)"
+    },
+    "candidate_services": [
+     "cartservice",
+     "frontend",
+     "redis"
+    ],
+    "n_candidate_metrics": 5,
+    "telemetry_window": {
+     "start": 1708474323,
+     "end": 1708474898
+    },
+    "pivot_time": 1708474817,
+    "alert": {
+     "fired_at": 1708474817,
+     "text": "[FIRING] frontend p90 latency 4.0x baseline for 1m"
+    },
+    "now": 1708474898
+   }
+  },
+  {
+   "call": "list_metrics",
+   "args": {},
+   "result": {
+    "metrics_by_service": {
+     "frontend": [
+      "latency",
+      "error",
+      "cpu"
+     ],
+     "cartservice": [
+      "cpu"
+     ],
+     "redis": [
+      "mem"
+     ]
+    }
+   }
+  },
+  {
+   "call": "get_metric",
+   "args": {
+    "name": "cartservice_cpu"
+   },
+   "result": {
+    "name": "cartservice_cpu",
+    "series": [
+     [
+      1708474323,
+      30.122
+     ],
+     [
+      1708474338,
+      30.1368
+     ],
+     [
+      1708474353,
+      30.0025
+     ],
+     [
+      1708474368,
+      30.2217
+     ],
+     [
+      1708474383,
+      30.4588
+     ],
+     [
+      1708474398,
+      29.8497
+     ],
+     [
+      1708474413,
+      29.7392
+     ],
+     [
+      1708474428,
+      30.2149
+     ],
+     [
+      1708474443,
+      29.9759
+     ],
+     [
+      1708474458,
+      30.2521
+     ],
+     [
+      1708474473,
+      29.7594
+     ],
+     [
+      1708474488,
+      30.2115
+     ],
+     [
+      1708474503,
+      30.1247
+     ],
+     [
+      1708474518,
+      29.9031
+     ],
+     [
+      1708474533,
+      29.6376
+     ],
+     [
+      1708474548,
+      30.635
+     ],
+     [
+      1708474562,
+      30.0933
+     ],
+     [
+      1708474576,
+      29.4903
+     ],
+     [
+      1708474590,
+      30.4735
+     ],
+     [
+      1708474604,
+      29.589
+     ],
+     [
+      1708474618,
+      29.9195
+     ],
+     [
+      1708474632,
+      30.1116
+     ],
+     [
+      1708474646,
+      29.8804
+     ],
+     [
+      1708474660,
+      29.9145
+     ],
+     [
+      1708474674,
+      29.7797
+     ],
+     [
+      1708474688,
+      30.1172
+     ],
+     [
+      1708474702,
+      30.0657
+     ],
+     [
+      1708474716,
+      65.4314
+     ],
+     [
+      1708474730,
+      80.3812
+     ],
+     [
+      1708474744,
+      80.0044
+     ],
+     [
+      1708474758,
+      79.8236
+     ],
+     [
+      1708474772,
+      79.5671
+     ],
+     [
+      1708474786,
+      80.1478
+     ],
+     [
+      1708474800,
+      79.6084
+     ],
+     [
+      1708474814,
+      80.0221
+     ],
+     [
+      1708474828,
+      79.8961
+     ],
+     [
+      1708474842,
+      79.8395
+     ],
+     [
+      1708474856,
+      80.079
+     ],
+     [
+      1708474870,
+      80.2944
+     ],
+     [
+      1708474884,
+      80.1178
+     ]
+    ],
+    "before_pivot": {
+     "mean": 39.8186,
+     "max": 82.384
+    },
+    "after_pivot": {
+     "mean": 80.0335,
+     "max": 82.205
+    }
+   }
+  },
+  {
+   "call": "rank_anomalies",
+   "args": {
+    "modality": "metrics"
+   },
+   "result": {
+    "modality": "metrics",
+    "ranked": [
+     {
+      "name": "frontend_latency",
+      "score": 15.114
+     },
+     {
+      "name": "cartservice_cpu",
+      "score": 8.689
+     },
+     {
+      "name": "frontend_cpu",
+      "score": 0.416
+     },
+     {
+      "name": "redis_mem",
+      "score": 0.002
+     }
+    ],
+    "n_series": 4,
+    "by_service": [
+     {
+      "service": "frontend",
+      "series": "frontend_latency",
+      "score": 15.114
+     },
+     {
+      "service": "cartservice",
+      "series": "cartservice_cpu",
+      "score": 8.689
+     },
+     {
+      "service": "redis",
+      "series": "redis_mem",
+      "score": 0.002
+     }
+    ]
+   }
+  },
+  {
+   "call": "rank_anomalies",
+   "args": {
+    "modality": "logs"
+   },
+   "result": {
+    "modality": "logs",
+    "ranked": [
+     {
+      "name": "cartservice_2",
+      "score": 2.0,
+      "template": "cartservice GetCart timeout"
+     },
+     {
+      "name": "cartservice_1",
+      "score": -1.0,
+      "template": "cartservice GetCart ok"
+     }
+    ],
+    "n_series": 2
+   }
+  },
+  {
+   "call": "rank_anomalies",
+   "args": {
+    "modality": "trace_latency"
+   },
+   "result": {
+    "modality": "trace_latency",
+    "ranked": [
+     {
+      "name": "cartservice_GetCart",
+      "score": 196.0
+     }
+    ],
+    "n_series": 1
+   }
+  },
+  {
+   "call": "rank_anomalies",
+   "args": {
+    "modality": "trace_errors"
+   },
+   "result": {
+    "modality": "trace_errors",
+    "ranked": [
+     {
+      "name": "cartservice_GetCart",
+      "score": 1.0
+     }
+    ],
+    "n_series": 1
+   }
+  },
+  {
+   "call": "search_logs",
+   "args": {
+    "pattern": "timeout"
+   },
+   "result": {
+    "matches": 18,
+    "n_groups": 1,
+    "groups": [
+     {
+      "service": "cartservice",
+      "pattern": "GetCart timeout after <n> ms",
+      "before": 10,
+      "after": 8,
+      "example": "GetCart timeout after 200 ms"
+     }
+    ]
+   }
+  },
+  {
+   "call": "trace_summary",
+   "args": {},
+   "result": {
+    "rows": [
+     {
+      "service": "cartservice",
+      "operation": "GetCart",
+      "before": {
+       "requests": 99,
+       "p50_ms": 4.0,
+       "p90_ms": 200.0,
+       "errors": 7
+      },
+      "after": {
+       "requests": 16,
+       "p50_ms": 200.0,
+       "p90_ms": 200.0,
+       "errors": 5
+      },
+      "change": 52.42
+     },
+     {
+      "service": "frontend",
+      "operation": "home",
+      "before": {
+       "requests": 99,
+       "p50_ms": 50.0,
+       "p90_ms": 250.0,
+       "errors": 0
+      },
+      "after": {
+       "requests": 16,
+       "p50_ms": 250.0,
+       "p90_ms": 250.0,
+       "errors": 0
+      },
+      "change": 5.0
+     }
+    ],
+    "n_operations": 2
+   }
+  },
+  {
+   "call": "call_graph",
+   "args": {},
+   "result": {
+    "edges": [
+     {
+      "caller": "frontend",
+      "callee": "cartservice",
+      "calls": 115
+     }
+    ]
+   }
+  },
+  {
+   "call": "submit",
+   "args": {
+    "ranks": [
+     "cartservice_cpu"
+    ],
+    "reasoning": "r"
+   },
+   "result": {
+    "accepted": true,
+    "n_ranks": 1
+   }
+  }
+ ]
+}

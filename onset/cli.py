@@ -1,4 +1,4 @@
-"""The one command: uv run onset <audit|views|split|run|prior|run-local|local-check|serve-env|score|compare|shortcut|sft-data|sft-train|grpo-table|grpo-train|app|app-calibrate> [--config path]."""
+"""The one command: uv run onset <audit|views|split|run|prior|run-local|local-check|serve-env|score|compare|shortcut|sft-data|sft-train|grpo-table|grpo-train|app|app-calibrate|gate> [--config path]."""
 
 import argparse
 import json
@@ -345,6 +345,25 @@ def cmd_app_calibrate(cfg, a):
     print(f"{n} dev cases -> {out}")
 
 
+def cmd_gate(cfg, a):
+    from onset.eval import gate
+
+    folder = cfg["paths"]["replay"]
+    if a.pack:
+        print(f"packed {len(gate.write_pack(cfg, folder)['runs'])} runs into {folder / gate.RUNS}")
+    problems = gate.run(cfg, folder, update=a.update or a.pack)
+    for name, found in problems.items():
+        print(f"{'FAIL' if found else 'PASS'} {name}" + (f": {len(found)} problem(s)" if found else ""))
+        for p in found[:20]:
+            print("  -", p)
+    if problems["replay"]:
+        print("Grades changed. If you meant to change scoring: `onset gate --update`, and re-score before comparing.")
+    if problems["exam"]:
+        print("What the model sees changed. Re-run the baselines (rule 5), then `onset gate --pack`.")
+    if any(problems.values()):
+        raise SystemExit(1)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="onset", description=__doc__)
     ap.add_argument("--config", help="settings file (default: configs/default.toml)")
@@ -416,13 +435,16 @@ def main(argv=None):
     ag.add_argument("--yes", action="store_true", help="approve the note without asking")
     ac = sub.add_parser("app-calibrate", help="dev accuracy per (agreement, verified) bucket -> runs/app/calibration-<model>.json")
     ac.add_argument("--model", help="default: [app] model")
+    ga = sub.add_parser("gate", help="CI gate: leak audit on fake incidents, re-grade saved runs, unchanged exam (exits 1)")
+    ga.add_argument("--update", action="store_true", help="accept the current grades and exam as the expected ones")
+    ga.add_argument("--pack", action="store_true", help="save the [gate] model's dev runs again, then --update (laptop)")
     a = ap.parse_args(argv)
     cfg = config.load(a.config)
     {"audit": cmd_audit, "views": cmd_views, "split": cmd_split, "run": cmd_run, "run-local": cmd_run_local,
      "local-check": cmd_local_check, "prior": cmd_prior, "serve-env": cmd_serve_env, "score": cmd_score,
      "compare": cmd_compare, "shortcut": cmd_shortcut, "sft-data": cmd_sft_data,
      "sft-train": cmd_sft_train, "grpo-table": cmd_grpo_table, "grpo-train": cmd_grpo_train,
-     "app": cmd_app, "app-calibrate": cmd_app_calibrate}[a.cmd](cfg, a)
+     "app": cmd_app, "app-calibrate": cmd_app_calibrate, "gate": cmd_gate}[a.cmd](cfg, a)
 
 
 if __name__ == "__main__":
