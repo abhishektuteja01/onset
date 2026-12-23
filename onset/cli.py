@@ -1,7 +1,8 @@
-"""The one command: uv run onset <audit|views|split|run|prior|run-local|local-check|serve-env|score|compare|shortcut|sft-data|sft-train|grpo-table|grpo-train> [--config path]."""
+"""The one command: uv run onset <audit|views|split|run|prior|run-local|local-check|serve-env|score|compare|shortcut|sft-data|sft-train|grpo-table|grpo-train|app|app-calibrate> [--config path]."""
 
 import argparse
 import json
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
 from onset import config
@@ -290,6 +291,57 @@ def cmd_sft_train(cfg, a):
     train(cfg, a.out or cfg["paths"]["sft"] / "lora", a.max_steps)
 
 
+def cmd_app(cfg, a):
+    """One page through the on-call app graph; pauses for a human to approve the note (D-020)."""
+    import time
+
+    from langgraph.checkpoint.sqlite import SqliteSaver
+    from langgraph.types import Command
+
+    from onset import app
+
+    model, root = a.model or cfg["app"]["model"], cfg["paths"]["app"]
+    cal_file = root / f"calibration-{model}.json"
+    calibration = json.loads(cal_file.read_text())["buckets"] if cal_file.exists() else {}
+    if not calibration:
+        print(f"no {cal_file.name}: confidence shows as unknown (run `onset app-calibrate`)")
+    case = Path(a.case).resolve()
+    thread = a.thread or f"{case.name}-{time.strftime('%Y%m%d-%H%M%S')}"
+    out = root / thread
+    out.mkdir(parents=True, exist_ok=True)
+    conf = {"configurable": {"thread_id": thread}}
+    with SqliteSaver.from_conn_string(str(root / "checkpoints.sqlite")) as saver:
+        graph = app.build(app.make_runner(cfg, model, out, a.api_base), cfg["app"], cfg["evidence"], calibration, saver)
+        state = graph.get_state(conf)
+        if not state.next:   # a new thread (a finished one starts over)
+            graph.invoke({"case_dir": str(case)}, conf)
+        elif state.next != ("review",):   # resume a thread that stopped mid-way; finished runs are reused
+            graph.invoke(None, conf)
+        note = graph.get_state(conf).values["note"]
+        (out / "note.draft.md").write_text(app.render(note))
+        print(app.render(note))
+        ok = a.yes or input("Approve and post this note? [y/N] ").strip().lower() == "y"
+        graph.invoke(Command(resume={"approved": ok}), conf)
+    if ok:
+        (out / "note.md").write_text(app.render(note))
+        (out / "note.json").write_text(json.dumps(note, indent=1))
+    print(f"{'posted' if ok else 'not posted'}: {out}  (thread {thread})")
+
+
+def cmd_app_calibrate(cfg, a):
+    from onset.eval.calibrate import calibrate
+
+    model = a.model or cfg["app"]["model"]
+    buckets, n = calibrate(cfg, model)
+    out = cfg["paths"]["app"] / f"calibration-{model}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"model": model, "set": "dev", "runs": cfg["app"]["runs"], "cases": n,
+                               "buckets": buckets}, indent=1))
+    for k, b in sorted(buckets.items()):
+        print(f"{k:22} n={b['n']:3}  accuracy={b['correct'] / b['n']:.2f}")
+    print(f"{n} dev cases -> {out}")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="onset", description=__doc__)
     ap.add_argument("--config", help="settings file (default: configs/default.toml)")
@@ -353,12 +405,21 @@ def main(argv=None):
     st = sub.add_parser("sft-train", help="LoRA SFT of [sft.train] base on runs/sft/train.jsonl (GPU node; resumes in --out)")
     st.add_argument("--out", help="adapter and checkpoints folder (default: <paths.sft>/lora)")
     st.add_argument("--max-steps", type=int, help="stop after N optimizer steps, evaluating and saving there (smoke test)")
+    ag = sub.add_parser("app", help="on-call app: one page (an on-call case folder) -> an incident note, after approval")
+    ag.add_argument("--case", required=True, help="an on-call case folder, e.g. views/dev/oncall-re2-ob/cases/re2-ob-0001")
+    ag.add_argument("--model", help="a [[local.models]] name or a [claude] alias (default: [app] model)")
+    ag.add_argument("--api-base", help="vLLM server address (default: [local] api_base)")
+    ag.add_argument("--thread", help="resume this thread id (default: a new one)")
+    ag.add_argument("--yes", action="store_true", help="approve the note without asking")
+    ac = sub.add_parser("app-calibrate", help="dev accuracy per (agreement, verified) bucket -> runs/app/calibration-<model>.json")
+    ac.add_argument("--model", help="default: [app] model")
     a = ap.parse_args(argv)
     cfg = config.load(a.config)
     {"audit": cmd_audit, "views": cmd_views, "split": cmd_split, "run": cmd_run, "run-local": cmd_run_local,
      "local-check": cmd_local_check, "prior": cmd_prior, "serve-env": cmd_serve_env, "score": cmd_score,
      "compare": cmd_compare, "shortcut": cmd_shortcut, "sft-data": cmd_sft_data,
-     "sft-train": cmd_sft_train, "grpo-table": cmd_grpo_table, "grpo-train": cmd_grpo_train}[a.cmd](cfg, a)
+     "sft-train": cmd_sft_train, "grpo-table": cmd_grpo_table, "grpo-train": cmd_grpo_train,
+     "app": cmd_app, "app-calibrate": cmd_app_calibrate}[a.cmd](cfg, a)
 
 
 if __name__ == "__main__":

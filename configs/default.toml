@@ -8,6 +8,7 @@ runs = "runs"                 # one folder per <mode>-<model>, one subfolder per
 split = "configs/split.toml"  # frozen train/dev/test case ids, written once by `onset split`
 grpo = "runs/grpo"            # GRPO reward table (train answers only, never under views/) and outputs
 sft = "runs/sft"              # SFT transcripts from teacher runs (`onset sft-data`): train.jsonl, manifest.csv
+app = "runs/app"              # on-call app: notes, run records, checkpoints, calibration.json (`onset app`)
 
 [cases]
 dataset = "re2-ob"
@@ -238,3 +239,28 @@ rank_min_baseline = 10         # fewer baseline samples than this: use every sam
 rank_floor_frac = 0.2          # scale floor, as a fraction of |baseline median|, so a flat series is not infinitely sensitive
 rank_floor_abs = 0.001         # absolute scale floor, for a series flat at zero
 rank_services = true           # also return by_service: each candidate service's best series and score
+
+# Step 14 on-call app (`onset app`, D-020). A page goes in, the graph runs `runs` investigations in parallel,
+# adds `extra_runs` more (at most `max_extra_rounds` times) when they disagree or the pick's own data shows no change,
+# then writes a note a human approves. Confidence = the dev accuracy of the run's bucket (`onset app-calibrate`).
+[app]
+model = "qwen35-9b-grpo"   # a [[local.models]] name (vLLM at [local] api_base) or a [claude] models alias
+runs = 3
+extra_runs = 2
+max_extra_rounds = 1
+evidence_lines = 4         # most evidence lines in the note
+
+[app.confidence]           # label = the first whose dev accuracy floor the bucket meets; below all: low
+high = 0.85
+medium = 0.6
+
+# Suggested next step by the pick's indicator ("<service>_<indicator>"); {service} is the pick.
+[app.next_step]
+cpu = "Check {service}'s CPU limits and throttling, and any deploy or traffic change just before the page; scale it out if it is saturated."
+mem = "Check {service} for memory growth and OOM restarts; compare with its last deploy and raise limits or roll back."
+diskio = "Check {service}'s disk I/O and volume; look for a job or log flood writing to disk."
+socket = "Check {service}'s open connections and network errors; look for packet loss or a connection pool at its limit."
+latency = "Check {service}'s slowest operations and its own downstream calls; look for added network delay."
+error = "Read {service}'s recent error logs and failing operations; roll back its last change if errors started with it."
+workload = "Check traffic into {service} for a spike or retry storm; rate-limit or scale it."
+default = "Open {service}'s dashboards and recent changes, and confirm the fault there before acting."

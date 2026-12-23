@@ -6,8 +6,8 @@ This file explains what the project is, how each part works, what we have measur
 
 ## Status and next step
 
-- **Done:** step 13: on the test split the SFT + GRPO 9B scores 0.89 on-call vs the base 9B's 0.77 (CIs do not overlap: phase 3 bar met), ties Haiku and Opus, at about $0.001 a run; it is the app model (section 7.9, D-019). Phase 3 done.
-- **Next:** step 14: the on-call app with LangGraph. Brief drafted 2026-12-23 (not yet approved): a coarse graph `intake → investigate → verify → note` whose investigate node calls `loop.run_case` unchanged (the model sees exactly its training and test inputs); verify applies evidence check v1's rule to the model's own top pick (no answers); confidence from agreement across 3 runs plus verify, calibrated on existing dev runs; evidence values copied from tool results, next step from a config table keyed by fault type; `qwen35-9b-grpo` on any OpenAI-compatible endpoint by default, Claude via `claude.py` as a setting; tests `test_note_evidence_comes_from_tool_results`, `test_confidence_counts_nosubmits_as_disagreement`.
+- **Done:** step 14: `onset app` runs a page through a LangGraph graph (3 parallel runs, extra runs on a split vote, evidence check on the pick, human approval) and writes an incident note (section 4.7, D-020). Smoke run with Haiku on re2-ob-0001: 3 of 3 agree, right answer, about $0.016.
+- **Next:** step 15: tracing (OpenTelemetry to Langfuse) and the CI eval gate; make the MCP server installable in Claude Code and Claude Desktop. First run `onset app` once on the GRPO 9B on Explorer (not yet run with it).
 - **Open issues:**
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - `onset views --modes widedelay` alone overwrites `oncall-<ds>.alerts.csv` with only the wide-delay column; build wide delay together with on-call.
@@ -227,9 +227,9 @@ Reward hacking is when the model finds a way to score without doing the job. Eve
 
 ### 4.7 The on-call app (phase 4)
 
-A LangGraph app runs the agent as a product. It takes a page, triages it (overview and anomaly rankings), investigates the top suspects, runs the evidence check, and writes an incident note: root cause, supporting evidence, confidence and a suggested next step.
+A LangGraph app (`onset app`, D-020) runs the agent as a product. It takes a page (an on-call case folder) and starts 3 investigations in parallel. Each is one run of the same loop, tools and prompt the model was tested with, so the test score holds. A verify step takes the runs' most common top service and checks that service's own data with evidence check v1's rule. If the runs disagree or the data shows no change, 2 more runs go out. Then it writes an incident note: root cause, evidence lines computed from tool results, confidence (the dev accuracy of runs with the same agreement and check result) and a next step from a table in the config. The graph pauses for a human to approve the note, and a SQLite checkpointer lets a stopped run resume.
 
-The app uses the same MCP tools. The model is a setting: the trained Qwen on vLLM, or Claude. OpenTelemetry traces every step to Langfuse, with tokens, latency, tool calls and cost.
+The model is a setting (`[app] model`): the trained Qwen on vLLM, or Claude. OpenTelemetry traces every step to Langfuse, with tokens, latency, tool calls and cost.
 
 Training uses a plain loop instead of LangGraph, so the environment does not depend on any agent framework.
 
@@ -628,14 +628,15 @@ pyproject.toml       dependencies (uv); RCAEval comes from third_party/
 configs/default.toml every setting: cases, seed, split, alert rule, window, models, paths
 configs/split.toml   the frozen train/dev/test case ids (D-012); case ids only
 onset/
-  cli.py             the one command: uv run onset <audit|views|split|run|run-local|local-check|serve-env|score|shortcut>
+  cli.py             the one command: uv run onset <audit|views|split|run|run-local|...|app|app-calibrate>
+  app.py             the on-call app: LangGraph graph, consensus, note (D-020)
   config.py          loads the settings file
   env/               the exam: alerts.py (alert rule, detector), views.py (oracle + on-call views),
                      audit.py (leak audit of the export, built views and the split)
   tools/             what the agent calls: toolkit.py (window, pivot), mcp_server.py (logs every call)
   agents/            prompts.py, claude.py (claude -p), local.py (vLLM models + local-check), baro.py
   eval/              the only code that reads answers: answers.py, cases.py (picks cases), split.py (builds the split),
-                     evidence.py (evidence check), prior.py (no-telemetry prior), score.py (grades, rebuilds the DuckDB store)
+                     evidence.py (evidence check), calibrate.py (app confidence on dev), prior.py (no-telemetry prior), score.py (grades, rebuilds the DuckDB store)
 tests/               edge cases, leak checks, and equivalence with the phase 0 pilot
 cluster/
   run_local.sbatch   serves a [[local.models]] model with vLLM and runs `onset run-local` next to it
@@ -656,7 +657,6 @@ runs/<mode>-<model>/  config.toml (the settings used), then one folder per case:
                      stdout.json, stderr.txt (Claude), trajectory.jsonl (Qwen)
 ```
 
-Phase 3 adds `onset/train/` and phase 4 adds `onset/app/`.
 
 ## 10. Running it
 

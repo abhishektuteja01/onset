@@ -27,13 +27,20 @@ def series_shift(values, min_points, sd_floor_frac):
 
     Pivot-free: the agent sees the whole series, wherever the change sits in it.
     """
+    return best_split(values, min_points, sd_floor_frac)[0]
+
+
+def best_split(values, min_points, sd_floor_frac):
+    """(shift in sd, split index, before mean, after mean) of the split series_shift scores; index None if too short."""
     x = np.asarray([v for v in values if v is not None], float)
-    best = 0.0
+    best = (0.0, None, None, None)
     for k in range(min_points, len(x) - min_points + 1):
         before, after = x[:k], x[k:]
         sd = max(before.std(), sd_floor_frac * abs(before.mean()))
         gap = abs(after.mean() - before.mean())
-        best = max(best, gap / sd if sd > 0 else (math.inf if gap > 0 else 0.0))
+        shift = gap / sd if sd > 0 else (math.inf if gap > 0 else 0.0)
+        if best[1] is None or shift > best[0]:
+            best = (shift, k, float(before.mean()), float(after.mean()))
     return best
 
 

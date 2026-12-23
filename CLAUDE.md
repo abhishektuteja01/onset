@@ -70,6 +70,8 @@ sbatch --array=1-3%1 cluster/grpo.sbatch   # GRPO from the SFT adapter, [grpo] s
 uv run onset local-check --model X  # PASS/FAIL: vLLM on :8000 answers a tool call
 uv run onset run-local --model X    # a [[local.models]] model on a split (runs/<split>/<ds>/)
 sbatch cluster/run_local.sbatch X [run-local args]   # same, on a GPU node next to its own vLLM
+uv run onset app-calibrate          # app confidence: dev accuracy per (agreement, verified) bucket
+uv run onset app --case views/dev/oncall-re2-ob/cases/re2-ob-0001   # page -> note; --model haiku, --yes, --thread
 uv run pytest                       # tests; data-dependent ones skip without views/ and runs/
 ```
 

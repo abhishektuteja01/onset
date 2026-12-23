@@ -70,7 +70,7 @@ Each entry gives:
 - Instead of: RL from scratch, or DPO on preference pairs.
 
 ## D-010: The app uses LangGraph; training uses a plain loop
-- 2026-11-23 · planned
+- 2026-12-23 · accepted (step 14)
 - Decision: the on-call app is a LangGraph graph over the same MCP tools. Training and evals use a plain loop with no framework.
 - Why: LangGraph is a common agent framework in production, and keeping it out of training keeps the environment simple.
 - Instead of: LangGraph everywhere, or no framework at all.
@@ -133,3 +133,9 @@ Each entry gives:
 - Evidence: 147 on-call test cases × 3 runs: SFT + GRPO 9B 0.89 [0.85, 0.93] vs base 0.77 [0.70, 0.83] (pass; paired +0.13 [+0.08, +0.18]); TT alone +0.13 [+0.07, +0.20] but CIs touch at 0.822 (fail). It ties Haiku (−0.005 [−0.04, +0.03]) and Opus (−0.02 [−0.06, +0.01]) at about $0.001 a run vs $0.007 and $0.145, so it is the app model.
 - Instead of: a paired CI clear of zero as the bar (looser than the plan promised); ad-hoc scripts per comparison (not re-runnable for the write-up); the highest score regardless of cost (Opus, 100× the cost per run for a gap whose CI includes 0).
 
+## D-020: The app graph wraps the eval loop, and confidence comes from run agreement and the evidence check
+- 2026-12-23 · accepted (step 14)
+- Decision: `onset app` is a LangGraph graph `intake → investigate ×3 (parallel) → verify → note → review`. Each investigate is one unchanged `loop.run_case` (or `claude -p`) run, so the model sees its training and test inputs. verify takes the runs' most common top service (a run with no submit counts against agreement) and applies evidence check v1's rule to it, with the pick as the root. When the runs are not unanimous or the pick's own data shows no change, 2 more runs go out once. The note's evidence lines are computed from tool results on the pick's own data, never from the model's text; confidence is the dev accuracy of the (agreement, verified) bucket (`onset app-calibrate`, dev only); the next step comes from a table keyed by indicator. A human approves the note (`interrupt`) before it is posted; a SQLite checkpointer lets a stopped thread resume.
+- Why: the step 13 score holds only for the inputs it was measured on; agreement plus a data check is cheap at $0.001 a run and can be calibrated, unlike the model's own stated certainty.
+- Instead of: LangGraph's prebuilt ReAct agent running the tools (new message and tool format, so 0.89 no longer applies); fixed triage nodes (furthest from training); one run with self-reported confidence.
+- Evidence: dev, qwen35-9b-grpo, 57 cases × 3 runs: all agree + verified 54 cases, 0.96 right; majority + verified 3 cases, 0.33. Other buckets have no dev cases, so they show "unknown".
