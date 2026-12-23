@@ -313,7 +313,10 @@ def cmd_app(cfg, a):
     with SqliteSaver.from_conn_string(str(root / "checkpoints.sqlite")) as saver:
         graph = app.build(app.make_runner(cfg, model, out, a.api_base), cfg["app"], cfg["evidence"], calibration, saver)
         state = graph.get_state(conf)
-        if not state.next:   # a new thread (a finished one starts over)
+        if not state.next and state.values:   # finished: a new invoke would append its runs to the old vote
+            print(f"thread {thread} already finished; its note is in {out}. Leave out --thread to start a new one.")
+            return
+        if not state.next:   # a new thread
             graph.invoke({"case_dir": str(case)}, conf)
         elif state.next != ("review",):   # resume a thread that stopped mid-way; finished runs are reused
             graph.invoke(None, conf)
