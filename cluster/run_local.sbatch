@@ -3,6 +3,8 @@
 # so a long batch does not depend on the laptop. Serving settings come from `onset serve-env`.
 #   sbatch cluster/run_local.sbatch <model> [run-local args...]
 #   sbatch cluster/run_local.sbatch qwen35-4b --modes oncall --limit 3        # smoke test
+# ONSET_CMD picks the onset command to run next to the server (default run-local), e.g. the on-call app:
+#   sbatch --export=ALL,ONSET_CMD=app cluster/run_local.sbatch qwen35-9b-grpo --case views/dev/... --yes
 # The repo copy lives in $ONSET (default /scratch/$USER/onset), synced by cluster/sync.sh. It holds
 # views and code only: the answers never leave the laptop (rule 1). Runs are copied to $ONSET/runs/ at the end.
 #SBATCH --job-name=onset-local
@@ -55,7 +57,7 @@ curl -sf --noproxy "*" $API/models >/dev/null || { echo "NOT_READY"; grep -E "Er
 export no_proxy="*" NO_PROXY="*"  # the cluster proxy catches localhost
 export LITELLM_LOCAL_MODEL_COST_MAP=True  # no price-list fetch from GitHub
 $UV run --no-sync onset local-check --model "$NAME" --api-base $API || { tail -40 $LOG; kill $SERVER; exit 1; }
-$UV run --no-sync onset run-local --model "$NAME" --api-base $API "$@"
+$UV run --no-sync onset "${ONSET_CMD:-run-local}" --model "$NAME" --api-base $API "$@"
 STATUS=$?
 kill $SERVER
 date +"DONE %T status=$STATUS"

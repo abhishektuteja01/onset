@@ -18,6 +18,8 @@ case "${1:-}" in
     # GRPO reward table: train cases only, root service and indicator (onset/eval/reward_table.py); never under views/
     [ -f runs/grpo/reward_table.json ] && rsync -aR runs/grpo/reward_table.json "$HOST:$DIR/"
     [ -f runs/grpo/pairs.json ] && rsync -aR runs/grpo/pairs.json "$HOST:$DIR/"
+    # app confidence: dev counts per bucket, no case ids or answers (onset/eval/calibrate.py)
+    for f in runs/app/calibration-*.json; do [ -f "$f" ] || continue; rsync -aR "$f" "$HOST:$DIR/"; done
     ;;
   pull)
     mkdir -p runs && rsync -a "$HOST:$DIR/runs/${2:?split}" runs/
