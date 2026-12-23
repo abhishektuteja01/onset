@@ -1,4 +1,4 @@
-"""The one command: uv run onset <audit|views|split|run|prior|run-local|local-check|serve-env|score|shortcut|sft-data|sft-train|grpo-table|grpo-train> [--config path]."""
+"""The one command: uv run onset <audit|views|split|run|prior|run-local|local-check|serve-env|score|compare|shortcut|sft-data|sft-train|grpo-table|grpo-train> [--config path]."""
 
 import argparse
 import json
@@ -195,6 +195,52 @@ def cmd_score(cfg, a):
         print(ab.round(2).to_string())
 
 
+def cmd_compare(cfg, a):
+    import tomllib
+
+    import pandas as pd
+
+    from onset.eval.compare import app_pick, case_means, load, paired, table
+
+    c = cfg["compare"]
+    pd.set_option("display.width", 200)
+    if not a.plan:  # ad hoc: one mode, the models given; gaps are each model minus the first
+        df = load(cfg, a.set, a.mode, a.models)
+        print(table(cfg, df).round(3).to_string())
+        cm = case_means(df)
+        print(pd.DataFrame([paired(cm, a.models[0], m, k, c["n_boot"], c["seed"])
+                            for m in a.models[1:] for k in ("ac1", "backed")]).round(3).to_string(index=False))
+        return
+    plan = tomllib.loads(open(a.plan).read())
+    for e in plan["comparison"]:
+        if "modes" in e:  # one model across two modes, paired per case: second mode − first
+            x, y = (f"{e['model']}:{m}" for m in e["modes"])
+            df = pd.concat([load(cfg, plan["set"], m, [e["model"]]).assign(model=f"{e['model']}:{m}") for m in e["modes"]])
+            title = f"{e['model']}: {e['modes'][1]} - {e['modes'][0]}"
+        else:
+            df, x, y = load(cfg, plan["set"], e["mode"], [e["a"], e["b"]]), e["a"], e["b"]
+            title = f"{e['mode']}: {y} - {x}"
+        if e.get("dataset"):
+            df, title = df[df.dataset == e["dataset"]], f"{title} ({e['dataset']})"
+        print(f"\n== {title}{'  [PRIMARY]' if e.get('primary') else ''}")
+        if missing := {x, y} - set(df.model):
+            print(f"no runs for {', '.join(sorted(missing))}; skipped")
+            continue
+        t = table(cfg, df)
+        print(t.round(3).to_string())
+        cm = case_means(df)
+        print(pd.DataFrame([paired(cm, x, y, k, c["n_boot"], c["seed"]) for k in ("ac1", "ac3", "backed")])
+              .round(3).to_string(index=False))
+        if e.get("primary"):
+            ok = t.loc[y, "lo"] > t.loc[x, "hi"]
+            print(f"phase 3 bar (CIs do not overlap): {'PASS' if ok else 'FAIL'} "
+                  f"({y} {t.loc[y, 'lo']:.3f} vs {x} {t.loc[x, 'hi']:.3f})")
+    ap_ = plan["app"]
+    df = load(cfg, plan["set"], ap_["mode"], ap_["candidates"])
+    top, ok, pick = app_pick(cfg, df, f"usd@{c['gpu_usd_per_hour'][0]}")
+    print(f"\n== app model ({ap_['mode']}): top {top}; not clearly worse: {', '.join(ok)}; cheapest of those: {pick}")
+
+
 def cmd_shortcut(cfg, a):
     from onset.eval.shortcut import agent_pivots, baro_pivots, summarize
 
@@ -293,6 +339,11 @@ def main(argv=None):
     pr.add_argument("--dataset", help="only this system")
     pr.add_argument("--modes", nargs="+", default=["oncall"])
     sub.add_parser("score", help="grade every run, rebuild the runs/onset.duckdb results store")
+    cp = sub.add_parser("compare", help="paired case-bootstrap comparisons from the results store (run `score` first)")
+    cp.add_argument("--plan", help="a comparison list, e.g. configs/compare_test.toml (overrides the flags below)")
+    cp.add_argument("--set", default="test", help="the runs table's set: test, dev, train or pilot")
+    cp.add_argument("--mode", default="oncall")
+    cp.add_argument("--models", nargs="+", help="gaps are each model minus the first")
     sub.add_parser("shortcut", help="how much the alert delay gives away: BARO pivots and agent pivot moves")
     sub.add_parser("sft-data", help="teacher runs that are correct and supported -> SFT transcripts (run `score` first)")
     sub.add_parser("grpo-table", help="GRPO reward table for train cases -> runs/grpo/reward_table.json (laptop)")
@@ -306,7 +357,7 @@ def main(argv=None):
     cfg = config.load(a.config)
     {"audit": cmd_audit, "views": cmd_views, "split": cmd_split, "run": cmd_run, "run-local": cmd_run_local,
      "local-check": cmd_local_check, "prior": cmd_prior, "serve-env": cmd_serve_env, "score": cmd_score,
-     "shortcut": cmd_shortcut, "sft-data": cmd_sft_data,
+     "compare": cmd_compare, "shortcut": cmd_shortcut, "sft-data": cmd_sft_data,
      "sft-train": cmd_sft_train, "grpo-table": cmd_grpo_table, "grpo-train": cmd_grpo_train}[a.cmd](cfg, a)
 
 

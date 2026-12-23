@@ -218,6 +218,11 @@ top_k = 10
 
 # Evidence check v1 (D-013): a correct answer is supported when the run looked at the root's own data
 # and that data shows a change. Logs and rank_anomalies are not evidence in v1.
+[compare]                       # `onset compare`: paired bootstrap over cases (step 13)
+n_boot = 10000
+seed = 0
+gpu_usd_per_hour = [3.5, 7.0]   # H200 price assumption; local cost is shown at each, to show how much it matters
+
 [evidence]
 min_shift_sd = 5      # get_metric: best split of the returned series moves >= 5 sd of its before part
 min_points = 3        # each side of a split has at least this many series points

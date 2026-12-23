@@ -1,0 +1,69 @@
+# Step 13 final exam: the comparisons, written before any test run of the trained models.
+# Committed before those runs; the commit time is the proof. Anything not listed here is exploratory.
+# `uv run onset compare --plan configs/compare_test.toml` prints every entry.
+# A paired comparison gives b − a on the cases both have (bootstrap over cases, [compare] settings).
+# primary = true also applies the phase 3 bar: b's AC@1 CI lies wholly above a's (CIs do not overlap).
+
+set = "test"
+
+[[comparison]]          # primary: the phase 3 bar, every on-call test case
+a = "qwen35-9b"
+b = "qwen35-9b-grpo"
+mode = "oncall"
+primary = true
+
+[[comparison]]          # primary: Train Ticket alone, the system nothing trained or tuned on (D-012)
+a = "qwen35-9b"
+b = "qwen35-9b-grpo"
+mode = "oncall"
+dataset = "re2-tt"
+primary = true
+
+[[comparison]]
+a = "qwen35-9b"
+b = "qwen35-9b-sft"
+mode = "oncall"
+
+[[comparison]]
+a = "qwen35-9b-sft"
+b = "qwen35-9b-grpo"
+mode = "oncall"
+
+[[comparison]]
+a = "haiku"
+b = "qwen35-9b-grpo"
+mode = "oncall"
+
+[[comparison]]
+a = "opus"
+b = "qwen35-9b-grpo"
+mode = "oncall"
+
+[[comparison]]          # the later page: does training close the 9B's wide-delay gap to Haiku (0.58 vs 0.86)?
+a = "qwen35-9b"
+b = "qwen35-9b-grpo"
+mode = "widedelay"
+
+[[comparison]]
+a = "haiku"
+b = "qwen35-9b-grpo"
+mode = "widedelay"
+
+[[comparison]]          # the wide-delay drop, per model: widedelay − oncall
+model = "qwen35-9b-grpo"
+modes = ["oncall", "widedelay"]
+
+[[comparison]]
+model = "qwen35-9b"
+modes = ["oncall", "widedelay"]
+
+[[comparison]]          # oracle: the ceiling with the start given
+a = "qwen35-9b"
+b = "qwen35-9b-grpo"
+mode = "oracle"
+
+# The app model (step 13's decision): among these, on-call, the cheapest whose paired AC@1 gap
+# to the top model has a CI that includes 0. Local models are costed at the first [compare] price.
+[app]
+mode = "oncall"
+candidates = ["opus", "haiku", "sonnet", "qwen35-9b", "qwen35-9b-sft", "qwen35-9b-grpo"]
