@@ -22,7 +22,8 @@ case "${1:-}" in
     for f in runs/app/calibration-*.json; do [ -f "$f" ] || continue; rsync -aR "$f" "$HOST:$DIR/"; done
     ;;
   pull)
-    mkdir -p runs && rsync -a "$HOST:$DIR/runs/${2:?split}" runs/
+    # the app's checkpoint file is one database per machine: a copy would erase this one's paused threads
+    mkdir -p runs && rsync -a --exclude 'checkpoints.sqlite*' "$HOST:$DIR/runs/${2:?split}" runs/
     ;;
   *) echo "usage: $0 push | pull <split>"; exit 1 ;;
 esac
