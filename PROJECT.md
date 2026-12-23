@@ -7,13 +7,14 @@ This file explains what the project is, how each part works, what we have measur
 ## Status and next step
 
 - **Done:** step 13: on the test split the SFT + GRPO 9B scores 0.89 on-call vs the base 9B's 0.77 (CIs do not overlap: phase 3 bar met), ties Haiku and Opus, at about $0.001 a run; it is the app model (section 7.9, D-019). Phase 3 done.
-- **Next:** step 14: the on-call app with LangGraph (design brief first).
+- **Next:** step 14: the on-call app with LangGraph. Brief drafted 2026-12-23 (not yet approved): a coarse graph `intake → investigate → verify → note` whose investigate node calls `loop.run_case` unchanged (the model sees exactly its training and test inputs); verify applies evidence check v1's rule to the model's own top pick (no answers); confidence from agreement across 3 runs plus verify, calibrated on existing dev runs; evidence values copied from tool results, next step from a config table keyed by fault type; `qwen35-9b-grpo` on any OpenAI-compatible endpoint by default, Claude via `claude.py` as a setting; tests `test_note_evidence_comes_from_tool_results`, `test_confidence_counts_nosubmits_as_disagreement`.
 - **Open issues:**
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - `onset views --modes widedelay` alone overwrites `oncall-<ds>.alerts.csv` with only the wide-delay column; build wide delay together with on-call.
   - Early false alarms are skipped, not shown (D-005). On OB the rebuild counted 2 early detector firings; on TT test the detector fired before the fault in 76 of 90 cases (68 services). Real on-call shows them; try that later.
   - Evidence check v2: count callers' spans to the root (a delay shows there, not on the root's own spans), and set a minimum request count for trace rows (some p90s rest on 19 requests).
   - Evidence check v1 on TT: 4 of 10 hand-check runs labelled (`runs/handcheck_tt/`, 3 of 4 agree on first reading, 4 of 4 on review); the "backed" share on TT stays provisional until all 10 are labelled.
+  - Label audit (2026-12-23) of the 5 test cases Opus and Haiku missed in every on-call run: all 5 labels are right (the injected service shows the fault from 20–30 s after injection). Causes: (a) `rank_anomalies`' baseline ends 180 s before the pivot, which on-call is the alert, so a late page puts post-fault data in the baseline and a short burst near the alert tops the ranking (re2-tt-0010, -0058, -0068); (b) 4 of 147 on-call test views start after the fault (alert 600–660 s late: re2-ob-0082, re2-ss-0013, re2-ss-0023, re2-tt-0085), so no agent sees the service healthy; (c) short periodic CPU bursts (TT `ts-route-service` in 19 of 90 oracle windows, plus food, food-map, shipping) fool agents. Any fix changes the test views or tools, so every baseline re-runs (rule 5).
   - The 20-turn limit counts turns, not calls (forced in 63% of gpt-oss step 8 test runs); on dev it was never the main cause of a failure (section 7.5).
 
 ## Contents
