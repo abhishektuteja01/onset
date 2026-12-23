@@ -7,7 +7,7 @@ This file explains what the project is, how each part works, what we have measur
 ## Status and next step
 
 - **Done:** step 14: `onset app` runs a page through a LangGraph graph (3 parallel runs, extra runs on a split vote, evidence check on the pick, human approval) and writes an incident note (section 4.7, D-020). Smoke run with Haiku on re2-ob-0001: 3 of 3 agree, right service, about $0.016; the GRPO 9B on Explorer (job 12861838) gave the same root cause and evidence, 3 of 3.
-- **Next:** step 15. The CI gate is built (section 4.8, D-021) and passes in a clean copy on the laptop; its first GitHub run waits for a push. Then: make the MCP server installable in Claude Code and Claude Desktop, then tracing (OpenTelemetry to Langfuse).
+- **Next:** step 15. The CI gate is done and green on GitHub (section 4.8, D-021). Left: make the MCP server installable in Claude Code and Claude Desktop, then tracing (OpenTelemetry to Langfuse).
 - **Open issues:**
   - The repo goes public after step 16. Until then a red gate only warns (GitHub blocks merges on private repos only with a paid plan). Before going public: check the git history for private details and RCAEval's data licence for `tests/replay/`, then require the `gate` check on `main`.
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
