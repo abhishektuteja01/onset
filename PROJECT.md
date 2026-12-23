@@ -6,8 +6,8 @@ This file explains what the project is, how each part works, what we have measur
 
 ## Status and next step
 
-- **Done:** step 14: `onset app` runs a page through a LangGraph graph (3 parallel runs, extra runs on a split vote, evidence check on the pick, human approval) and writes an incident note (section 4.7, D-020). Smoke run with Haiku on re2-ob-0001: 3 of 3 agree, right answer, about $0.016.
-- **Next:** step 15: tracing (OpenTelemetry to Langfuse) and the CI eval gate; make the MCP server installable in Claude Code and Claude Desktop. First run `onset app` once on the GRPO 9B on Explorer (not yet run with it).
+- **Done:** step 14: `onset app` runs a page through a LangGraph graph (3 parallel runs, extra runs on a split vote, evidence check on the pick, human approval) and writes an incident note (section 4.7, D-020). Smoke run with Haiku on re2-ob-0001: 3 of 3 agree, right service, about $0.016; the GRPO 9B on Explorer (job 12861838) gave the same root cause and evidence, 3 of 3.
+- **Next:** step 15: tracing (OpenTelemetry to Langfuse) and the CI eval gate; make the MCP server installable in Claude Code and Claude Desktop.
 - **Open issues:**
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - `onset views --modes widedelay` alone overwrites `oncall-<ds>.alerts.csv` with only the wide-delay column; build wide delay together with on-call.
