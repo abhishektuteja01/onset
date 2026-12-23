@@ -6,14 +6,14 @@ This file explains what the project is, how each part works, what we have measur
 
 ## Status and next step
 
-- **Done:** step 12: GRPO lifts the SFT 9B from 0.88 to 0.94 AC@1 on dev (paired +0.05 [+0.02, +0.10], 6 cases better, 0 worse; 57 cases × 3 runs), every correct run evidence-backed (section 7.8).
-- **Next:** step 13: final exam on the test split: base vs SFT vs SFT + GRPO vs Claude (design brief first). The test runs of Opus, Haiku, Sonnet, base 9B, BARO and the prior postdate the last tool and prompt change (2026-12-18 16:49), so only the two trained models need runs ($0 API); the brief drafted on 2026-12-22 proposed on-call × 3 + wide delay × 3 for both, the plan's non-overlapping-CI bar, a pre-written list of comparisons, a rule-6 hand check of 10 TT runs, and an `onset compare` command (not yet approved).
+- **Done:** step 13: on the test split the SFT + GRPO 9B scores 0.89 on-call vs the base 9B's 0.77 (CIs do not overlap: phase 3 bar met), ties Haiku and Opus, at about $0.001 a run; it is the app model (section 7.9, D-019). Phase 3 done.
+- **Next:** step 14: the on-call app with LangGraph (design brief first).
 - **Open issues:**
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - `onset views --modes widedelay` alone overwrites `oncall-<ds>.alerts.csv` with only the wide-delay column; build wide delay together with on-call.
   - Early false alarms are skipped, not shown (D-005). On OB the rebuild counted 2 early detector firings; on TT test the detector fired before the fault in 76 of 90 cases (68 services). Real on-call shows them; try that later.
   - Evidence check v2: count callers' spans to the root (a delay shows there, not on the root's own spans), and set a minimum request count for trace rows (some p90s rest on 19 requests).
-  - Hand-check evidence check v1 on 10 TT runs (rule 6) before trusting the "backed" share there.
+  - Evidence check v1 on TT: 4 of 10 hand-check runs labelled (`runs/handcheck_tt/`, 3 of 4 agree on first reading, 4 of 4 on review); the "backed" share on TT stays provisional until all 10 are labelled.
   - The 20-turn limit counts turns, not calls (forced in 63% of gpt-oss step 8 test runs); on dev it was never the main cause of a failure (section 7.5).
 
 ## Contents
@@ -489,6 +489,44 @@ Dev, 57 on-call cases × 3 runs, paired with the SFT adapter's runs (same tools,
 - **It learned to check more, not to guess:** every correct run is backed by evidence check v1 (1.00, from 0.99), and AC@3 now equals AC@1: when it misses, the root is not in its top 3 either, so it is not hedging with a long list. A hand read of the 18 runs on the 6 cases that changed: the 12 right ones open the culprit's own data and argue from timing or from traces (a caller's outbound spans slow while the callees' own spans stay flat); the 6 wrong ones pick a loud downstream symptom (`shipping_cpu`, `orders_error`).
 - **Read with care:** dev shares (fault, service) cells with train (D-012), and GRPO trained on 32 of the train cases for about 4.6 passes. Transfer to a new system is the test split's question (step 13, Train Ticket).
 
+### 7.9 Step 13: the final exam on the test split
+
+The comparisons and the bar were committed before any test run of the trained models (`configs/compare_test.toml`, D-019); `uv run onset compare --plan configs/compare_test.toml` prints them all. Test split: 147 on-call and wide-delay cases, 150 oracle (30 OB, 30 SS, 90 TT); 3 runs per case in every arm for every model. New runs: SFT and SFT + GRPO 9B in all three arms (2,664 runs, 4.6 H200-hours with about 1.3 of vLLM setup, $0 API), and runs 2–3 of oracle and wide delay for Opus, Sonnet and Haiku (1,782 runs, $116 API-equivalent: Opus $83, Sonnet $28, Haiku $4). Everything else is the step 9 test runs, made after the last tool and prompt change. Service AC@1; 95% CI by bootstrap over cases (each case's runs averaged first).
+
+| Model | On-call [95% CI] | OB / SS / TT | Wide delay | Oracle | On-call correct and backed | Calls (median) | $ / on-call run |
+|---|---|---|---|---|---|---|---|
+| Opus 5.5 | 0.92 [0.87, 0.95] | 0.94 / 0.97 / 0.89 | 0.83 | 0.99 | 0.91 | 9 | 0.145 |
+| Haiku 5.5 | 0.90 [0.85, 0.94] | 0.93 / 0.91 / 0.89 | 0.83 | 0.97 | 0.90 | 16 | 0.007 |
+| **SFT + GRPO 9B** | **0.89 [0.85, 0.93]** | 0.92 / 0.92 / 0.88 | 0.80 | 0.95 | 0.89 | 9 | 0.001 (0.003) |
+| SFT 9B | 0.86 [0.81, 0.90] | 0.92 / 0.87 / 0.83 | 0.69 | 0.95 | 0.85 | 12 | 0.004 (0.007) |
+| Sonnet 5.5 | 0.83 [0.77, 0.89] | – | 0.65 | 0.94 | – | – | 0.042 |
+| Qwen3.5-9B (base) | 0.77 [0.70, 0.83] | 0.80 / 0.81 / 0.74 | 0.58 | 0.89 | 0.77 | 24 | 0.008 (0.015) |
+
+Local cost is GPU-seconds per run (mean run time ÷ 4 concurrent requests on one H200) at $3.50 an H200-hour, and in brackets at $7; vLLM setup is left out. Claude cost is API-equivalent.
+
+Pre-registered comparisons (paired, b − a [95% CI]; cases better / worse):
+
+| Comparison | AC@1 gap | Cases |
+|---|---|---|
+| **Primary:** GRPO − base, on-call, 147 cases | +0.13 [+0.08, +0.18]; CIs 0.850–0.932 vs 0.705–0.825 do not overlap: **pass** | 40 / 6 |
+| **Primary:** GRPO − base, on-call, TT alone (90) | +0.13 [+0.07, +0.20]; CIs touch at 0.822: **fail** on the strict bar | 26 / 4 |
+| SFT − base, on-call | +0.09 [+0.04, +0.14] | 34 / 9 |
+| GRPO − SFT, on-call | +0.04 [+0.01, +0.07] | 19 / 7 |
+| GRPO − Haiku, on-call | −0.005 [−0.04, +0.03] | 11 / 12 |
+| GRPO − Opus, on-call | −0.02 [−0.06, +0.01] | 7 / 17 |
+| GRPO − base, wide delay | +0.22 [+0.16, +0.29] | 61 / 8 |
+| GRPO − Haiku, wide delay | −0.04 [−0.08, +0.01] | 18 / 28 |
+| Wide delay − on-call: GRPO / base | −0.10 [−0.15, −0.04] / −0.19 [−0.28, −0.10] | |
+| GRPO − base, oracle | +0.06 [+0.03, +0.10] | 24 / 5 |
+
+- **Training carries to unseen cases, and to an unseen system.** The phase 3 bar holds on all 147 cases. On Train Ticket, which no step trained or tuned on, the gain is the same size (+0.13, paired CI clear of zero), but 90 cases leave CIs wide enough to touch, so TT alone fails the strict bar we wrote down; it is reported as a fail.
+- **RL adds a small, real gain over SFT on test** (+0.04, as on dev's +0.05), and makes runs shorter (9 calls vs 12).
+- **The trained 9B ties Haiku and Opus on-call** (neither gap's CI excludes zero), at about 1/7 of Haiku's cost and 1/100 of Opus's per run. Its OB / SS / TT scores sit within 0.02 of Haiku's.
+- **The biggest gain is on the later page:** wide delay 0.58 → 0.80; the drop from on-call halves (−0.19 → −0.10). It ties Haiku there too, but trails it on TT wide delay (0.69 vs 0.76): finding the fault start from the data on a new system is the weakest spot left.
+- **Exploratory (not on the list):** SFT and GRPO tie on oracle (0.95 each), but GRPO leads on wide delay (0.80 vs 0.69), so most of what RL added is finding the start when the page is late.
+- **App model (D-019):** by the pre-registered rule (the cheapest model whose AC@1 is not clearly below the best), the SFT + GRPO 9B.
+- **Read with care:** every correct GRPO run on-call is backed by evidence check v1 (0.89 correct and backed = 0.89 AC@1), but on TT the check is hand-checked on only 4 of 10 runs (3 agree on first reading; the fourth was root trace rows the labeller missed), so the TT backed share is provisional. One Opus oracle run never submitted and counts as wrong.
+
 ## 8. Build plan
 
 About three weeks of focused work, in 16 steps. Each step lists what it teaches and the decision it needs, with Claude's pick. Each phase ends with something that runs and can be shown. Phase 3 is the most likely to run long.
@@ -557,7 +595,7 @@ Leak audit, oracle and on-call views, the MCP server, and Claude and Qwen runs o
 12. **Run GRPO** with TRL and vLLM (done, D-018). Save checkpoints that let a run resume across 8-hour jobs, and read sample runs at every eval.
     - Learn: reinforcement learning, reward design, and reward hacking.
     - Decide: the reward recipe (credit for service, fault type and evidence; the tool-call budget) and the group size. *Pick: start from the draft in section 4.6, with groups of 8.*
-13. **Final exam:** base vs SFT vs SFT + GRPO vs Claude, on the test split.
+13. **Final exam (done, D-019):** base vs SFT vs SFT + GRPO vs Claude, on the test split.
     - Learn: how to report a result honestly, including a small one.
     - Decide: which model the app uses. *Pick: the best score per dollar.*
 

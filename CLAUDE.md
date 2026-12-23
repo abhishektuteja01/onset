@@ -58,6 +58,7 @@ uv run onset run --models haiku     # Claude + BARO over the views (uses the sub
 uv run onset run --split test --batch 1/4 --modes oncall  # Claude on a split, batch K of N; --runs, --limit
 uv run onset prior --split test     # no-telemetry prior from train-split counts
 uv run onset score                  # grade every run, rebuild runs/onset.duckdb
+uv run onset compare --plan configs/compare_test.toml   # step 13 pre-registered comparisons, paired case bootstrap
 uv run onset shortcut               # alert-delay shortcut: BARO at fixed-guess pivot, agent pivot moves
 uv run onset views --split dev      # views for every dev case, under views/dev/
 uv run onset views --split train --seed 2 --modes oncall widedelay   # a view variant, views/train/s2/ (also on audit, run)
