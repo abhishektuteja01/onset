@@ -10,4 +10,4 @@ def cfg():
 
 def needs(path):
     """Skip a test when local data (not in git) is missing."""
-    return pytest.mark.skipif(not path.exists(), reason=f"{path} not found; see PROJECT.md section 10")
+    return pytest.mark.skipif(not path.exists(), reason=f"{path} not found; see 'Running it' in PROJECT.md")

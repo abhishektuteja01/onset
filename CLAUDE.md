@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Onset is an on-call root-cause agent for microservices, tested without being told when the fault started. `PROJECT.md` explains how everything works and gives the build plan. `DECISIONS.md` holds the design choices that matter. Read the section you need, not the whole file.
+Onset is an on-call root-cause agent for microservices, tested without being told when the fault started. `PROJECT.md` explains how it works, what it scored and how to run it. `DECISIONS.md` holds the design choices that matter. Read the section you need, not the whole file.
 
 ## How to work here
 
@@ -15,7 +15,7 @@ Onset is an on-call root-cause agent for microservices, tested without being tol
 
 ## Each session and each step
 
-Start every session by reading "Status and next step" at the top of `PROJECT.md`. Then work one step of `PROJECT.md` §8 at a time:
+Start every session by reading "Status and next step" at the top of `PROJECT.md`. Then work one step at a time ("Build steps" in `PROJECT.md`):
 
 1. Explain the step and its choices in plain words, with your pick.
 2. The user decides.
@@ -49,35 +49,41 @@ Start every session by reading "Status and next step" at the top of `PROJECT.md`
 
 ## Commands
 
+`uv run onset <command> --help` lists the flags. Settings are in `configs/default.toml`.
+
 ```bash
-uv sync                                                          # RCAEval comes from GitHub, pinned in pyproject.toml
-uv run onset audit                  # leak audit: blind export + built views (exits 1 on a view leak)
-uv run onset views                  # build oracle + on-call views (settings in configs/default.toml)
-uv run onset split                  # write the train/dev/test split once; afterwards checks it is unchanged
-uv run onset run --models haiku     # Claude + BARO over the views (uses the subscription)
-uv run onset run --split test --batch 1/4 --modes oncall  # Claude on a split, batch K of N; --runs, --limit
-uv run onset prior --split test     # no-telemetry prior from train-split counts
-uv run onset score                  # grade every run, rebuild runs/onset.duckdb
-uv run onset compare --plan configs/compare_test.toml   # step 13 pre-registered comparisons, paired case bootstrap
-uv run onset shortcut               # alert-delay shortcut: BARO at fixed-guess pivot, agent pivot moves
-uv run onset views --split dev      # views for every dev case, under views/dev/
-uv run onset views --split train --seed 2 --modes oncall widedelay   # a view variant, views/train/s2/ (also on audit, run)
-uv run onset sft-data               # train teacher runs → runs/sft/train.jsonl + manifest.csv (run `score` first)
-uv run onset sft-train            # LoRA SFT, [sft.train] settings (GPU node; resumes in --out)
-sbatch cluster/train_sft.sbatch     # same, on an H200; checkpoints in /scratch/.../ckpt/sft-lora (--out-name, --max-steps N)
-uv run onset grpo-table             # train-case reward table -> runs/grpo/reward_table.json (laptop; push before GRPO)
-sbatch --array=1-3%1 cluster/grpo.sbatch   # GRPO from the SFT adapter, [grpo] settings; chained 8 h slots resume in ckpt/grpo
-uv run onset local-check --model X  # PASS/FAIL: vLLM on :8000 answers a tool call
-uv run onset run-local --model X    # a [[local.models]] model on a split (runs/<split>/<ds>/)
-sbatch cluster/run_local.sbatch X [run-local args]   # same, on a GPU node next to its own vLLM
-uv run onset app-calibrate          # app confidence: dev accuracy per (agreement, verified) bucket
-uv run onset app --case views/dev/oncall-re2-ob/cases/re2-ob-0001   # page -> note; --model haiku, --yes, --thread
-uv run onset trace-send <thread>    # send a saved app trace to Langfuse (e.g. after `sync.sh pull app`); keys in .env.tracing
-uv run onset mcp                    # installable MCP server (README): the chat opens demo and dev cases; records in runs/mcp/, never scored
-uv run onset charts                 # README charts and docs/results.json from the results store; tests/test_readme.py checks the README against it
-uv run onset pack-cases             # dev on-call cases -> runs/case_zips/ for a GitHub release, fingerprints -> configs/cases.json
-uv run onset gate                   # CI gate: leaks, replay grades, exam; --update (scoring changed), --pack (baselines re-run)
-uv run pytest                       # tests; data-dependent ones skip without views/ and runs/
+# Check
+uv run pytest                    # data-dependent tests skip without views/ and runs/
+uv run onset gate                # CI gate: leaks, replay grades, exam; --update (scoring changed), --pack (baselines re-run)
+uv run onset audit               # leak audit: blind export + built views (exits 1 on a leak)
+
+# Build cases
+uv run onset split               # the frozen split; checks it is unchanged
+uv run onset views --split dev   # views under views/dev/
+uv run onset views --split train --seed 2 --modes oncall widedelay   # a view variant, views/train/s2/
+
+# Run and score
+uv run onset run --split test --batch 1/4 --modes oncall   # Claude + BARO, batch K of N; --runs, --limit
+uv run onset prior --split test  # no-telemetry prior, free
+sbatch cluster/run_local.sbatch X [run-local args]   # local model X on a GPU node, next to its own vLLM
+uv run onset local-check --model X   # PASS/FAIL: vLLM on :8000 answers a tool call
+uv run onset score               # grade every run, rebuild runs/onset.duckdb
+uv run onset compare --plan configs/compare_test.toml   # the pre-registered comparisons
+uv run onset shortcut            # how much the alert delay gives away
+uv run onset charts              # README charts and docs/results.json; tests/test_readme.py checks the README against it
+
+# Train
+uv run onset sft-data            # train teacher runs -> runs/sft/train.jsonl (run `score` first)
+sbatch cluster/train_sft.sbatch  # LoRA SFT on an H200; --out-name, --max-steps N
+uv run onset grpo-table          # reward table, train cases only (laptop; push before GRPO)
+sbatch --array=1-3%1 cluster/grpo.sbatch   # GRPO in chained 8 h jobs, resumes in ckpt/grpo
+
+# App and MCP
+uv run onset app --case views/dev/oncall-re2-ob/cases/re2-ob-0001   # alert -> note; --model haiku, --yes, --thread
+uv run onset app-calibrate       # app confidence from dev runs
+uv run onset trace-send <thread> # send a saved trace to Langfuse; keys in .env.tracing
+uv run onset mcp                 # the installable MCP server; records in runs/mcp/, never scored
+uv run onset pack-cases          # dev cases -> runs/case_zips/ for the release, fingerprints -> configs/cases.json
 ```
 
 ## Gotchas
@@ -87,6 +93,6 @@ uv run pytest                       # tests; data-dependent ones skip without vi
 - `data/`, `agent_tasks/` and `views/` are links to `/Volumes/General/onset-data/` on the external drive (the laptop disk is too small). Plug the drive in before any command; hard links only work within one drive, so keep all three there.
 - `rcaeval-agent export --data-root X` turns the download off. Leave it out on a first export.
 - Claude runs use the subscription. Full eval runs use up its limits, so run them on purpose, not as quick checks. When the limit hits, the rest of the batch fails in about 2 s each (`exit_1`, $0, no prediction); after the reset, run the same command again: it retries only the failed runs.
-- Old runs are kept by renaming the folder: `<mode>-<model>@v1` (step 8 tools and prompt), `@v2` (dev, D-014 tools only); the plain name is current. `onset score` reads the model as everything after the first `-`. Filter dev results by `"set"='dev'`, not `split` (pilot runs also say `split='dev'`).
+- Old runs are kept by renaming the folder: `<mode>-<model>@v1` (tools and prompt before step 9), `@v2` (dev, D-014 tools only). The plain name is current. `onset score` reads the model as everything after the first `-`. Filter dev results by `"set"='dev'`, not `split` (pilot runs also say `split='dev'`).
 - Explorer (cluster): read `HPC.md` before any GPU work. Transfers go through the xfer node, big files through Open OnDemand; no heavy work on the login node; `/scratch` is purged monthly, so pull runs right away; IdleBot cancels a GPU job idle for 1 h.
-- The phase 0 pilot scripts are gone; `git checkout phase0` restores them. `tests/test_equivalence.py` proves the package reproduces their tool results and scores.
+- The phase 0 pilot scripts are gone; `git checkout phase0` restores them.
