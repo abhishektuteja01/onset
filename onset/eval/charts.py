@@ -1,7 +1,7 @@
 """README results (step 16): docs/results.json and the two charts, all from the results store.
 
 `onset charts` runs on the laptop. The charts are drawn from results.json, and tests/test_readme.py checks the
-README's table against it. Each chart is one light and one dark SVG; GitHub shows the one that fits the reader.
+README's numbers against it. The README shows the cost chart; the training chart is for the write-up. Each chart is one light and one dark SVG; GitHub shows the one that fits the reader.
 """
 
 import json
@@ -51,29 +51,24 @@ def svg(height, title, body, c):
 
 
 def cost_chart(res, c):
-    """Accuracy against cost per run (log scale), our model in color, 95% ranges as whiskers."""
-    left, right, top, bottom, h = 64, W - 40, 88, 400, 456
-    x = lambda usd: left + (math.log10(usd) + 3) / 2.5 * (right - left)   # $0.001 to $0.32
-    y = lambda acc: bottom - (acc - 0.6) / 0.4 * (bottom - top)
-    # label offsets from the dot: (dx, dy, anchor); the three untrained open models sit close together
-    place = {"opus": (-14, 5, "end"), "haiku": (14, 5, "start"), "sonnet": (14, 5, "start"), OURS: (14, 5, "start"),
-             "gpt-oss-120b": (-14, 5, "end"), "qwen35-9b": (14, -2, "start"), "qwen35-35b-a3b": (0, 70, "middle")}
-    title = "The trained 9B scores close to Claude at a fraction of the cost"
-    b = [text(20, 32, title, c["ink"], 19, weight=600),
-         text(20, 55, "Right service named, out of all test runs. Thin lines show the 95% range. Up and to the left is better.", c["soft"])]
-    for v in (0.6, 0.7, 0.8, 0.9, 1.0):
-        b += [line(left, y(v), right, y(v), c["grid"]), text(left - 10, y(v) + 5, f"{v:.0%}", c["soft"], 13, "end")]
-    for usd in (0.001, 0.01, 0.1):
-        b.append(text(x(usd), bottom + 22, f"${usd}", c["soft"], 13, "middle"))
-    b.append(text((left + right) / 2, bottom + 44, "Cost per run (each step is 10 times more)", c["soft"], 13, "middle"))
-    for m, (dx, dy, anchor) in place.items():
-        r, ours = res["modes"]["oncall"][m], m == OURS
-        px, py, color = x(r["usd"]), y(r["service"]), c["main"] if ours else c["mute"]
-        b += [line(px, y(r["low"]), px, y(r["high"]), color, 1.5),
-              f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{8 if ours else 6}" fill="{color}" stroke="{c["bg"]}" stroke-width="2"/>',
-              text(px + dx, py + dy, f'{r["name"]} {r["service"]:.0%}', c["ink"] if ours else c["soft"], 14, anchor,
-                   600 if ours else 400)]
-    return svg(h, title, b, c)
+    """Four models, one row each: how often they are right, and what 1,000 runs cost. Our model in color."""
+    rows, acc_x, cost_x, wide, top, step, bar = ["opus", "haiku", OURS, "qwen35-9b"], 250, 550, 190, 84, 46, 20
+    models = [res["modes"]["oncall"][m] for m in rows]
+    most = max(r["usd"] for r in models)
+    b = [text(acc_x, 40, "Found the right service", c["ink"], 15, weight=600),
+         text(cost_x, 40, "Cost of 1,000 runs", c["ink"], 15, weight=600)]
+    for i, (m, r) in enumerate(zip(rows, models)):
+        y, ours, usd = top + i * step, m == OURS, 1000 * r["usd"]
+        color, weight = (c["main"], 600) if ours else (c["mute"], 400)
+        b.append(text(20, y + 5, r["name"], c["ink"], 15, weight=weight))
+        for x, share, label in ((acc_x, r["service"], f'{r["service"]:.0%}'),
+                                (cost_x, r["usd"] / most, f"${usd:.2f}" if usd < 5 else f"${usd:.0f}")):
+            w = max(share * wide, 3)
+            k = min(4, w / 2)   # rounded at the data end only
+            b += [f'<path d="M{x},{y - bar / 2} H{x + w - k:.1f} q{k:.1f},0 {k:.1f},{k:.1f} V{y + bar / 2 - k:.1f} '
+                  f'q0,{k:.1f} -{k:.1f},{k:.1f} H{x} Z" fill="{color}"/>',
+                  text(x + w + 8, y + 5, label, c["ink"], 15, weight=weight)]
+    return svg(top + step * len(rows) - 6, "How often each model is right, and what 1,000 runs cost", b, c)
 
 
 def training_chart(res, c):
