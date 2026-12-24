@@ -4,6 +4,7 @@ import json
 
 import duckdb
 import pandas as pd
+from RCAEval.benchmark.scoring import to_service
 
 from onset import config
 from onset.config import load_split
@@ -13,8 +14,8 @@ from onset.eval.evidence import check, load_records, look, service_of
 
 
 def score_one(pred, answer, services):
-    svcs = [service_of(r, services) for r in pred["ranks"]]
-    uniq = list(dict.fromkeys(s for s in svcs if s))
+    # a name off the candidate list keeps its place, under RCAEval's rule: carts-db counts as carts, session-db as session
+    uniq = list(dict.fromkeys(service_of(r, services) or to_service(r.strip().lower()) for r in pred["ranks"]))
     ind = [r.strip().lower() for r in pred["ranks"]]
     return {"svc@1": int(uniq[:1] == [answer["service"]]),
             "svc@3": int(answer["service"] in uniq[:3]),
