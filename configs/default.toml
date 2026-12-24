@@ -10,6 +10,7 @@ grpo = "runs/grpo"            # GRPO reward table (train answers only, never und
 sft = "runs/sft"              # SFT transcripts from teacher runs (`onset sft-data`): train.jsonl, manifest.csv
 replay = "tests/replay"       # CI gate: saved dev runs with answers, expected grades and exam; never copied to the cluster
 app = "runs/app"              # on-call app: notes, run records, checkpoints, calibration.json (`onset app`)
+mcp = "runs/mcp"              # one folder per case opened through the installable MCP server (`onset mcp`); never scored
 
 [cases]
 dataset = "re2-ob"

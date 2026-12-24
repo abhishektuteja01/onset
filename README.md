@@ -49,6 +49,26 @@ uv run onset run --models haiku
 uv run onset score
 ```
 
+## Use it in Claude Code or Claude Desktop
+
+Works without any download: four small demo incidents are built in. Your own dev views show up too once they are built.
+You need the RCAEval clone and `uv sync` from above, then, from the repo folder:
+
+```bash
+claude mcp add --scope user onset -- "$(which uv)" run --directory "$PWD" onset mcp
+```
+
+For Claude Desktop, add this to `claude_desktop_config.json` (Settings > Developer > Edit Config) with your own full paths, then restart it:
+
+```json
+{"mcpServers": {"onset": {
+  "command": "/full/path/to/uv",
+  "args": ["run", "--directory", "/full/path/to/onset", "onset", "mcp"]
+}}}
+```
+
+Then ask: "Investigate fake-1 with onset." The Claude model in your chat does the thinking. After it submits, the server says whether the evidence it looked at backs its pick; it cannot say whether the pick is right. This is a demo: the results on this page come from a locked-down setup, not from normal chats.
+
 ## More
 
 - [PROJECT.md](PROJECT.md): how it works, full results, build plan, related work

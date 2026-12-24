@@ -7,7 +7,7 @@ This file explains what the project is, how each part works, what we have measur
 ## Status and next step
 
 - **Done:** step 14: `onset app` runs a page through a LangGraph graph (3 parallel runs, extra runs on a split vote, evidence check on the pick, human approval) and writes an incident note (section 4.7, D-020). Smoke run with Haiku on re2-ob-0001: 3 of 3 agree, right service, about $0.016; the GRPO 9B on Explorer (job 12861838) gave the same root cause and evidence, 3 of 3.
-- **Next:** step 15. The CI gate is done and green on GitHub (section 4.8, D-021). Left: make the MCP server installable in Claude Code and Claude Desktop, then tracing (OpenTelemetry to Langfuse).
+- **Next:** step 15. The CI gate is done and green on GitHub (section 4.8, D-021). The installable MCP server is done and checked in Claude Code (section 4.3, D-022); Claude Desktop still to check. Left: tracing (OpenTelemetry to Langfuse).
 - **Open issues:**
   - The repo goes public after step 16. Until then a red gate only warns (GitHub blocks merges on private repos only with a paid plan). Before going public: check the git history for private details and RCAEval's data licence for `tests/replay/`, then require the `gate` check on `main`.
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
@@ -167,6 +167,8 @@ For those quiet faults the user-facing rule often never fires. A system-wide ano
 | `submit` | the final answer: 5 to 10 candidates, most likely first. Ends the case. |
 
 Every agent uses this one server: Claude through Claude Code now, and the LangGraph app later. Qwen uses the same toolkit through a plain Python loop. Each run saves every call (`calls.jsonl`) and every full result (`results.jsonl`). That record is what the evidence check and the error analysis read.
+
+`onset mcp` (`onset/tools/mcp_app.py`, D-022) is a second server for people to install in Claude Code or Claude Desktop. The chat picks the case, from four fake demo incidents and the dev on-call views, and a submit also gets the evidence check's verdict. Eval runs never use it.
 
 The server builds on RCAEval's tools and is not new in itself. What Onset adds is the time handling: the window, the pivot and the alert.
 
@@ -640,7 +642,7 @@ onset/
   config.py          loads the settings file
   env/               the exam: alerts.py (alert rule, detector), views.py (oracle + on-call views),
                      audit.py (leak audit of the export, built views and the split)
-  tools/             what the agent calls: toolkit.py (window, pivot), mcp_server.py (logs every call)
+  tools/             what the agent calls: toolkit.py (window, pivot), mcp_server.py (logs every call), mcp_app.py (the installable server)
   agents/            prompts.py, claude.py (claude -p), local.py (vLLM models + local-check), baro.py
   eval/              the only code that reads answers: answers.py, cases.py (picks cases), split.py (builds the split),
                      evidence.py (evidence check), calibrate.py (app confidence on dev), gate.py (CI gate), prior.py (no-telemetry prior), score.py (grades, rebuilds the DuckDB store)

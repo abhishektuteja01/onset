@@ -291,6 +291,12 @@ def cmd_sft_train(cfg, a):
     train(cfg, a.out or cfg["paths"]["sft"] / "lora", a.max_steps)
 
 
+def cmd_mcp(cfg, a):
+    from onset.tools.mcp_app import serve
+
+    serve(cfg)
+
+
 def cmd_app(cfg, a):
     """One page through the on-call app graph; pauses for a human to approve the note (D-020)."""
     import time
@@ -438,13 +444,14 @@ def main(argv=None):
     ga = sub.add_parser("gate", help="CI gate: leak audit on fake incidents, re-grade saved runs, unchanged exam (exits 1)")
     ga.add_argument("--update", action="store_true", help="accept the current grades and exam as the expected ones")
     ga.add_argument("--pack", action="store_true", help="save the [gate] model's dev runs again, then --update (laptop)")
+    sub.add_parser("mcp", help="MCP server for Claude Code and Claude Desktop: open demo and dev cases from the chat (stdio)")
     a = ap.parse_args(argv)
     cfg = config.load(a.config)
     {"audit": cmd_audit, "views": cmd_views, "split": cmd_split, "run": cmd_run, "run-local": cmd_run_local,
      "local-check": cmd_local_check, "prior": cmd_prior, "serve-env": cmd_serve_env, "score": cmd_score,
      "compare": cmd_compare, "shortcut": cmd_shortcut, "sft-data": cmd_sft_data,
      "sft-train": cmd_sft_train, "grpo-table": cmd_grpo_table, "grpo-train": cmd_grpo_train,
-     "app": cmd_app, "app-calibrate": cmd_app_calibrate, "gate": cmd_gate}[a.cmd](cfg, a)
+     "app": cmd_app, "app-calibrate": cmd_app_calibrate, "gate": cmd_gate, "mcp": cmd_mcp}[a.cmd](cfg, a)
 
 
 if __name__ == "__main__":
