@@ -106,6 +106,6 @@ For Claude Desktop, run the command above, quit the app, add this to `claude_des
 
 <br>
 
-[Full results and how to run it](PROJECT.md) · [Design decisions](DECISIONS.md) · [MIT license](LICENSE)
+[The full story](docs/writeup.md) · [Full results and how to run it](PROJECT.md) · [Design decisions](DECISIONS.md) · [MIT license](LICENSE)
 
 <sub>Built on [RCAEval](https://github.com/phamquiluan/RCAEval) by Luan Pham. Incidents: [CC BY 4.0](https://doi.org/10.5281/zenodo.14590730), changed by Onset.</sub>
