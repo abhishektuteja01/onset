@@ -210,7 +210,7 @@ sbatch cluster/run_local.sbatch qwen35-9b --split test --modes oncall --runs 3  
 cluster/sync.sh pull test
 ```
 
-Finished runs are skipped, so any command can be run again after a stop. `CLAUDE.md` lists every command, including training. Settings are in `configs/default.toml`.
+Finished runs are skipped, so any command can be run again after a stop. `uv run onset --help` lists every command. Training runs from `cluster/train_sft.sbatch` and `cluster/grpo.sbatch`; each file starts with its instructions. Settings are in `configs/default.toml`.
 
 ## Repo map
 
