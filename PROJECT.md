@@ -5,7 +5,7 @@ How Onset works, what it scored, and how to run it. The [README](README.md) is t
 ## Status and next step
 
 - **Done:** steps 1 to 15. The trained model, the on-call app, tracing, the CI gate and the installable MCP server all work.
-- **Next:** finish step 16: the LinkedIn post and a pull request to RCAEval. The write-up is in `docs/writeup.md`. The repo is public, the `cases-v1` release is up, the trained model is on Hugging Face, and `main` requires both checks.
+- **Next:** finish step 16: the LinkedIn post, then follow up on the [RCAEval pull request](https://github.com/phamquiluan/RCAEval/pull/105). The repo is public, the `cases-v1` release is up, and the trained model is on Hugging Face.
 - **Open issues:**
   - `onset views --modes widedelay` alone overwrites `oncall-<ds>.alerts.csv` with only the wide-delay column. Build it together with on-call.
   - The weak spots under [Known limits](#known-limits). Fixing any of the first four changes the tools, views or scoring, so every baseline would re-run.
