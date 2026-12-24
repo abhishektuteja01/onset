@@ -12,3 +12,4 @@ runs_stale/
 views-*.tar.gz
 HPC.md
 cluster/local.env
+.env*

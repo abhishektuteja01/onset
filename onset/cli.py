@@ -304,7 +304,7 @@ def cmd_app(cfg, a):
     from langgraph.checkpoint.sqlite import SqliteSaver
     from langgraph.types import Command
 
-    from onset import app
+    from onset import app, trace
 
     model, root = a.model or cfg["app"]["model"], cfg["paths"]["app"]
     cal_file = root / f"calibration-{model}.json"
@@ -316,25 +316,44 @@ def cmd_app(cfg, a):
     out = root / thread
     out.mkdir(parents=True, exist_ok=True)
     conf = {"configurable": {"thread_id": thread}}
+    tracer = trace.Tracer(out, thread, model)
     with SqliteSaver.from_conn_string(str(root / "checkpoints.sqlite")) as saver:
-        graph = app.build(app.make_runner(cfg, model, out, a.api_base), cfg["app"], cfg["evidence"], calibration, saver)
+        runner = app.make_runner(cfg, model, out, a.api_base, tracer)
+        graph = app.build(runner, cfg["app"], cfg["evidence"], calibration, saver, tracer)
         state = graph.get_state(conf)
         if not state.next and state.values:   # finished: a new invoke would append its runs to the old vote
             print(f"thread {thread} already finished; its note is in {out}. Leave out --thread to start a new one.")
             return
-        if not state.next:   # a new thread
-            graph.invoke({"case_dir": str(case)}, conf)
-        elif state.next != ("review",):   # resume a thread that stopped mid-way; finished runs are reused
-            graph.invoke(None, conf)
-        note = graph.get_state(conf).values["note"]
-        (out / "note.draft.md").write_text(app.render(note))
-        print(app.render(note))
-        ok = a.yes or input("Approve and post this note? [y/N] ").strip().lower() == "y"
-        graph.invoke(Command(resume={"approved": ok}), conf)
+        try:
+            with tracer.span("onset app", "agent", {"case_id": case.name, "model": model}) as root_span:
+                if not state.next:   # a new thread
+                    graph.invoke({"case_dir": str(case)}, conf)
+                elif state.next != ("review",):   # resume a thread that stopped mid-way; finished runs are reused
+                    graph.invoke(None, conf)
+                note = graph.get_state(conf).values["note"]
+                (out / "note.draft.md").write_text(app.render(note))
+                print(app.render(note))
+                trace.output(root_span, app.render(note))
+                try:
+                    ok = a.yes or input("Approve and post this note? [y/N] ").strip().lower() == "y"
+                except EOFError:   # no terminal: nobody said no, so the note keeps waiting
+                    print(f"\nno terminal to ask in; the note waits. Approve it with --thread {thread} --yes")
+                    return
+                with tracer.span("review", input=app.render(note)) as s:
+                    graph.invoke(Command(resume={"approved": ok}), conf)
+                    trace.output(s, {"approved": ok, "asked": not a.yes})
+        finally:   # also after a crash or Ctrl-C: the spans so far say where it stopped
+            print(trace.send(out, trace.target()))
     if ok:
         (out / "note.md").write_text(app.render(note))
         (out / "note.json").write_text(json.dumps(note, indent=1))
     print(f"{'posted' if ok else 'not posted'}: {out}  (thread {thread})")
+
+
+def cmd_trace_send(cfg, a):
+    from onset import trace
+
+    print(trace.send(cfg["paths"]["app"] / a.thread, trace.target()))
 
 
 def cmd_app_calibrate(cfg, a):
@@ -439,6 +458,8 @@ def main(argv=None):
     ag.add_argument("--api-base", help="vLLM server address (default: [local] api_base)")
     ag.add_argument("--thread", help="resume this thread id (default: a new one)")
     ag.add_argument("--yes", action="store_true", help="approve the note without asking")
+    ts = sub.add_parser("trace-send", help="send an app thread's saved trace (address and keys in .env.tracing)")
+    ts.add_argument("thread", help="a folder name under runs/app/")
     ac = sub.add_parser("app-calibrate", help="dev accuracy per (agreement, verified) bucket -> runs/app/calibration-<model>.json")
     ac.add_argument("--model", help="default: [app] model")
     ga = sub.add_parser("gate", help="CI gate: leak audit on fake incidents, re-grade saved runs, unchanged exam (exits 1)")
@@ -451,7 +472,7 @@ def main(argv=None):
      "local-check": cmd_local_check, "prior": cmd_prior, "serve-env": cmd_serve_env, "score": cmd_score,
      "compare": cmd_compare, "shortcut": cmd_shortcut, "sft-data": cmd_sft_data,
      "sft-train": cmd_sft_train, "grpo-table": cmd_grpo_table, "grpo-train": cmd_grpo_train,
-     "app": cmd_app, "app-calibrate": cmd_app_calibrate, "gate": cmd_gate, "mcp": cmd_mcp}[a.cmd](cfg, a)
+     "app": cmd_app, "app-calibrate": cmd_app_calibrate, "gate": cmd_gate, "mcp": cmd_mcp, "trace-send": cmd_trace_send}[a.cmd](cfg, a)
 
 
 if __name__ == "__main__":

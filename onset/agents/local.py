@@ -91,17 +91,23 @@ def recording_toolkit(rec):
     return Recording
 
 
-def run_case(mode, case_dir, rec, local, name):
-    """Investigate one case into folder rec; returns the prediction, or None if it already ran (resume)."""
+def run_case(mode, case_dir, rec, local, name, wrap=None):
+    """Investigate one case into folder rec; returns the prediction, or None if it already ran (resume).
+
+    wrap(completion, toolkit class) -> the same two, traced (the app only); eval runs pass nothing.
+    """
     if (rec / "prediction.json").exists():
         return None
     m, think = model_cfg(local, name)
     rec.mkdir(parents=True, exist_ok=True)
     for f in ("calls.jsonl", "results.jsonl", "submission.json", "failed.json"):  # a rerun starts clean
         (rec / f).unlink(missing_ok=True)
+    completion, kit = completion_fn(local, m, think), recording_toolkit(rec)
+    if wrap:
+        completion, kit = wrap(completion, kit)
     try:
-        pred, records = loop.run_case(str(case_dir), f"openai/{served(m)}", recording_toolkit(rec), TOOL_SPECS,
-                                      completion_fn(local, m, think), local["max_steps"], temperature(m, think),
+        pred, records = loop.run_case(str(case_dir), f"openai/{served(m)}", kit, TOOL_SPECS,
+                                      completion, local["max_steps"], temperature(m, think),
                                       local["submit_retries"])
     except Exception as e:  # a server error (the loop handles context overflow): failed.json, so resume retries it
         p = {"case_id": case_dir.name, "mode": mode, "model": name, "ranks": [], "tool_calls": 0, "usage": {},

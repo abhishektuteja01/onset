@@ -151,3 +151,10 @@ Each entry gives:
 - Decision: `onset mcp` lets a chat open cases with `list_cases` and `open_case`, then use the same tools. It opens only the four fake incidents (built at start, so it works with no data) and dev on-call views, matched by exact id against the frozen split. After `submit` it adds evidence check v1's verdict on the run's own pick, never right or wrong, and no confidence number. Its runs go to `runs/mcp/` and are never scored.
 - Why: the eval server takes one case at launch so an agent cannot switch; a person needs to switch. A separate server leaves the tools and replies the baselines saw unchanged. Test cases stay closed so nobody tunes on them by hand.
 - Instead of: installing the eval server with a fixed case (a restart per case); a one-click Desktop bundle (Desktop only, and still needs the data); a confidence score (calibrated on three runs of the 9B, not one Claude chat).
+
+## D-023: The app writes its own OpenTelemetry spans to a file, then sends them
+- 2026-12-23 · accepted (step 15)
+- Decision: `onset app` traces its graph steps, model calls and tool calls with OpenTelemetry. Model and tool calls are wrapped from outside, so the loop and the model's requests stay the same. Spans go to `runs/app/<thread>/trace.jsonl` first; at the end the unsent ones are posted to the address in `.env.tracing` (Langfuse). One thread is one trace, its id made from the thread name. A failed write or send never blocks the note. Values are cleaned of local folders and the user name.
+- Why: cluster runs can be traced without putting keys on the cluster, and the viewer can be swapped.
+- Instead of: Langfuse's LangGraph plugin (cannot see inside our loop, ties the app to one viewer); live sending only (keys on the cluster).
+- Limits: a Claude run is one block, since Claude Code runs its loop. After a hard kill the first half's top block is missing, so its steps show without a parent.

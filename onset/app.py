@@ -21,6 +21,7 @@ from typing import Annotated, TypedDict
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send, interrupt
 
+from onset import trace
 from onset.eval.evidence import _trace_row, best_split, check, load_records, look, service_of
 
 
@@ -109,11 +110,12 @@ def confidence(c, calibration, labels):
 
 # ---- the graph ----
 
-def build(runner, settings, ev, calibration, checkpointer=None):
+def build(runner, settings, ev, calibration, checkpointer=None, tracer=None):
     """The compiled graph.
 
     runner(case_dir, k) -> {"ranks", "records", "stop", "usage"}: one investigation, run number k.
     settings: [app]. calibration: {bucket key: {"n", "correct"}} from `onset app-calibrate`.
+    tracer: an onset.trace.Tracer, or None. investigate is traced by its runner; review is a pause, not work.
     """
     labels = sorted(settings["confidence"].items(), key=lambda x: -x[1])
 
@@ -163,7 +165,7 @@ def build(runner, settings, ev, calibration, checkpointer=None):
     g = StateGraph(State)
     for name, fn in (("intake", intake), ("investigate", investigate), ("verify", verify), ("more", more),
                      ("note", note), ("review", review)):
-        g.add_node(name, fn)
+        g.add_node(name, tracer.node(name, fn) if tracer and name not in ("investigate", "review") else fn)
     g.add_edge(START, "intake")
     g.add_conditional_edges("intake", lambda s: fan_out(s, settings["runs"]), ["investigate"])
     g.add_edge("investigate", "verify")
@@ -176,8 +178,9 @@ def build(runner, settings, ev, calibration, checkpointer=None):
 
 # ---- runners: one investigation by a local model (vLLM) or Claude, recorded like eval runs ----
 
-def make_runner(cfg, model, out_dir, api_base=None):
+def make_runner(cfg, model, out_dir, api_base=None, tracer=None):
     """runner(case_dir, k): run k of the model on the case into out_dir/r<k>/<case_id>/; a finished run is reused."""
+    wrap = None
     if model in cfg["claude"]["models"]:
         from onset.agents import claude
 
@@ -190,13 +193,35 @@ def make_runner(cfg, model, out_dir, api_base=None):
 
         lcfg = {**cfg["local"], "api_base": api_base or cfg["local"]["api_base"]}
         loc.model_cfg(lcfg, model)   # fail fast on an unknown name
+        if tracer:   # GPU cost at the lower price; the first round's runs share the GPU, as in `onset compare`
+            usd_per_s = cfg["compare"]["gpu_usd_per_hour"][0] / 3600 / cfg["app"]["runs"]
+            wrap = lambda completion, kit: (tracer.completion(completion, model, usd_per_s), tracer.toolkit(kit))
 
         def run(case_dir, k):
             case_dir = Path(case_dir)
             rec = out_dir / f"r{k}" / case_dir.name
-            p = loc.run_case("oncall", case_dir, rec, lcfg, model)
+            p = loc.run_case("oncall", case_dir, rec, lcfg, model, wrap)
             return _run_result(p or json.loads((rec / "prediction.json").read_text()), rec)
-    return run
+    return _traced_run(run, tracer, model, out_dir, claude=wrap is None) if tracer else run
+
+
+def _traced_run(run, tracer, model, out_dir, claude):
+    """The runner inside a span. Claude Code runs its own loop, so its run is one model block with the totals."""
+    def traced(case_dir, k):
+        reused = (out_dir / f"r{k}" / Path(case_dir).name / "prediction.json").exists()
+        with tracer.span(f"investigate {k}", "agent", {"case_id": Path(case_dir).name, "run": k},
+                         **{"langfuse.observation.metadata.reused": reused}) as s:
+            if claude and not reused:
+                with tracer.span("claude -p", "generation", **{"gen_ai.request.model": model}) as g:
+                    r = run(case_dir, k)
+                    trace.output(g, {"ranks": r["ranks"], "tools": [c["tool"] for c, _ in r["records"] or []]})
+                    u = r["usage"]
+                    trace.usage(g, u.get("input_tokens"), u.get("output_tokens"), u.get("cost_usd"))
+            else:
+                r = run(case_dir, k)
+            trace.output(s, {"ranks": r["ranks"], "stop": r["stop"]})
+            return r
+    return traced
 
 
 def _run_result(p, rec):

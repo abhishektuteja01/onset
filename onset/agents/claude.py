@@ -47,7 +47,7 @@ def run_case(mode, model, case_dir, out_dir, timeout):
     started, stop, code, stderr = time.time(), None, None, ""
     try:
         p = subprocess.run(claude_cmd(full_prompt(task), model, cfg), cwd=work, capture_output=True, text=True,
-                           timeout=timeout)
+                           timeout=timeout, stdin=subprocess.DEVNULL)   # else it reads piped input into its prompt
         stdout, code, stderr = p.stdout, p.returncode, p.stderr
         stop = None if code == 0 else f"exit_{code}"
         (rec / "stderr.txt").write_text(stderr[-20000:])

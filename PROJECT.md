@@ -7,7 +7,7 @@ This file explains what the project is, how each part works, what we have measur
 ## Status and next step
 
 - **Done:** step 14: `onset app` runs a page through a LangGraph graph (3 parallel runs, extra runs on a split vote, evidence check on the pick, human approval) and writes an incident note (section 4.7, D-020). Smoke run with Haiku on re2-ob-0001: 3 of 3 agree, right service, about $0.016; the GRPO 9B on Explorer (job 12861838) gave the same root cause and evidence, 3 of 3.
-- **Next:** step 15. The CI gate is done and green on GitHub (section 4.8, D-021). The installable MCP server is done and checked in Claude Code and Claude Desktop (section 4.3, D-022). Left: tracing (OpenTelemetry to Langfuse).
+- **Next:** step 15. The CI gate is done and green on GitHub (section 4.8, D-021). The installable MCP server is done and checked in Claude Code and Claude Desktop (section 4.3, D-022). Tracing is built (section 4.7, D-023). Left: send a first trace to a real Langfuse project.
 - **Open issues:**
   - The repo goes public after step 16. Until then a red gate only warns (GitHub blocks merges on private repos only with a paid plan). Before going public: check the git history for private details and RCAEval's data licence for `tests/replay/`, then require the `gate` check on `main`.
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
@@ -232,7 +232,12 @@ Reward hacking is when the model finds a way to score without doing the job. Eve
 
 A LangGraph app (`onset app`, D-020) runs the agent as a product. It takes a page (an on-call case folder) and starts 3 investigations in parallel. Each is one run of the same loop, tools and prompt the model was tested with, so the test score holds. A verify step takes the runs' most common top service and checks that service's own data with evidence check v1's rule. If the runs disagree or the data shows no change, 2 more runs go out. Then it writes an incident note: root cause, evidence lines computed from tool results, confidence (the dev accuracy of runs with the same agreement and check result) and a next step from a table in the config. The graph pauses for a human to approve the note, and a SQLite checkpointer lets a stopped run resume.
 
-The model is a setting (`[app] model`): the trained Qwen on vLLM, or Claude. OpenTelemetry traces every step to Langfuse, with tokens, latency, tool calls and cost.
+The model is a setting (`[app] model`): the trained Qwen on vLLM, or Claude. Every run is traced (`onset/trace.py`, D-023): OpenTelemetry spans for each graph step, model call and tool call, with time, tokens and cost, saved to `runs/app/<thread>/trace.jsonl` and then sent to Langfuse. The 9B's cost is an estimate from GPU time; a Claude run shows as one block with its totals. To turn sending on, put two lines in `.env.tracing` at the repo root (git-ignored):
+
+```
+OTEL_EXPORTER_OTLP_ENDPOINT=https://us.cloud.langfuse.com/api/public/otel
+OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer sk-lf-...,langfuse-project-id=...,x-langfuse-ingestion-version=4"
+```
 
 Training uses a plain loop instead of LangGraph, so the environment does not depend on any agent framework.
 
@@ -639,6 +644,7 @@ configs/split.toml   the frozen train/dev/test case ids (D-012); case ids only
 onset/
   cli.py             the one command: uv run onset <audit|views|split|run|run-local|...|app|app-calibrate>
   app.py             the on-call app: LangGraph graph, consensus, note (D-020)
+  trace.py           app tracing: OpenTelemetry spans to a file, then to Langfuse (D-023)
   config.py          loads the settings file
   env/               the exam: alerts.py (alert rule, detector), views.py (oracle + on-call views),
                      audit.py (leak audit of the export, built views and the split)
