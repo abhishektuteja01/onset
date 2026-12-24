@@ -4,7 +4,7 @@ How Onset works, what it scored, and how to run it. The [README](README.md) is t
 
 ## Status and next step
 
-- **Done:** steps 1 to 15. The trained model, the on-call app, tracing, the CI gate and the installable MCP server all work.
+- **Done:** steps 1 to 15, plus on-call test runs of Opus 5.6 and Sonnet 5.6. The trained model, the on-call app, tracing, the CI gate and the installable MCP server all work.
 - **Next:** finish step 16: the LinkedIn post, then follow up on the [RCAEval pull request](https://github.com/phamquiluan/RCAEval/pull/105). The repo is public, the `cases-v1` release is up, and the trained model is on Hugging Face.
 - **Open issues:**
   - `onset views --modes widedelay` alone overwrites `oncall-<ds>.alerts.csv` with only the wide-delay column. Build it together with on-call.
@@ -120,10 +120,12 @@ A second job, `install-smoke`, installs the package the way a stranger would and
 
 ### Final test
 
-147 on-call test cases, 3 runs each. "Right service" means ranked first. Brackets are 95% ranges, from resampling cases. The comparisons and the pass bar were committed before the trained models were tested (`configs/compare_test.toml`).
+147 on-call test cases, 3 runs each. "Right service" means ranked first. Brackets are 95% ranges, from resampling cases. The comparisons and the pass bar were committed before the trained models were tested (`configs/compare_test.toml`). The 5.6 models were added later, with their own comparisons committed before their runs (`configs/compare_5_6.toml`).
 
 | Model | Right service | OB / SS / TT | Wide delay | Oracle | Correct and backed | Cost per run |
 |---|---|---|---|---|---|---|
+| Opus 5.6 | 0.98 [0.95, 1.00] | 1.00 / 0.98 / 0.97 | – | – | 0.97 | $0.227 |
+| Sonnet 5.6 | 0.95 [0.91, 0.98] | 0.98 / 0.93 / 0.94 | – | – | 0.95 | $0.126 |
 | Opus 5.5 | 0.92 [0.87, 0.95] | 0.94 / 0.97 / 0.89 | 0.83 | 0.99 | 0.91 | $0.145 |
 | Haiku 5.5 | 0.89 [0.85, 0.94] | 0.93 / 0.89 / 0.89 | 0.83 | 0.97 | 0.89 | $0.007 |
 | **Onset 9B (SFT + GRPO)** | **0.89 [0.85, 0.93]** | 0.92 / 0.92 / 0.88 | 0.80 | 0.95 | 0.89 | $0.0015 |
@@ -144,13 +146,18 @@ Paired gaps on the same cases:
 | Trained 9B vs before training, all 147 cases | +0.13 [+0.08, +0.18] | **passes** the bar: the two models' ranges do not overlap |
 | Trained 9B vs before training, Train Ticket only (90) | +0.13 [+0.07, +0.20] | **misses** the bar: the ranges touch at 0.822 |
 | GRPO vs SFT only | +0.04 [+0.01, +0.07] | |
-| Trained 9B vs Haiku | 0.00 [−0.03, +0.03] | no clear gap |
-| Trained 9B vs Opus | −0.02 [−0.06, +0.01] | no clear gap |
+| Trained 9B vs Haiku 5.5 | 0.00 [−0.03, +0.03] | no clear gap |
+| Trained 9B vs Opus 5.5 | −0.02 [−0.06, +0.01] | no clear gap |
+| Trained 9B vs Opus 5.6 | −0.08 [−0.12, −0.05] | clearly behind |
+| Trained 9B vs Sonnet 5.6 | −0.05 [−0.09, −0.02] | clearly behind |
+| Opus 5.6 vs Opus 5.5 | +0.06 [+0.03, +0.10] | better on 15 cases, worse on 0 |
+| Sonnet 5.6 vs Sonnet 5.5 | +0.12 [+0.07, +0.17] | better on 22 cases, worse on 0 |
 | Trained 9B vs before training, wide delay | +0.23 [+0.16, +0.29] | |
 
 - **The skill carries over.** The gain on Train Ticket, which it never trained on, is the same size as the gain overall.
 - **Late alerts improved most:** 0.57 before training, 0.80 after.
-- **The fault type is harder than the service.** The trained 9B gets both right in 59% of runs, Opus in 60%. Delay and packet loss both count as "latency", so this means the right kind of metric, not the exact fault.
+- **The fault type is harder than the service.** The trained 9B gets both right in 59% of runs, Opus 5.5 in 60%, Opus 5.6 in 71%. Delay and packet loss both count as "latency", so this means the right kind of metric, not the exact fault.
+- **The 5.6 models investigate more:** a median of 16 tool calls, against 9 for Opus 5.5 and 5 for Sonnet 5.5.
 
 ### What moved the scores
 
@@ -167,10 +174,11 @@ Paired gaps on the same cases:
 - **Bigger open models were no better** than the untrained 9B.
 - **Thinking mode did not help the 9B:** 0.78 with and without it, at 1.9x the time (57 dev cases, 3 runs).
 
-Claude API-equivalent cost: about $143 for the first test runs, $53 for the dev re-runs, $147 for the test re-runs, $30 for the teacher runs and $116 for the final test.
+Claude API-equivalent cost: about $143 for the first test runs, $53 for the dev re-runs, $147 for the test re-runs, $30 for the teacher runs, $116 for the final test and $156 for the 5.6 test runs. Every Claude score in the table above is from a 5.5 model.
 
 ## Known limits
 
+- **The test is nearly full for the best models.** Opus 5.6 missed only one case in all three runs, so better models will be hard to tell apart. RCAEval is also public, so newer models may have seen some of it in training.
 - **Late alerts can hide the start.** The ranking takes "normal" from data up to 3 min before the pivot, so a late alert lets fault data into "normal". In 4 of 147 test cases the view starts after the fault.
 - **Short periodic CPU bursts fool agents,** mostly on Train Ticket.
 - **The evidence check misses some delays.** A delay at a service can show only on its callers' traces, which the check does not count. Some trace rows also rest on few requests.
@@ -178,11 +186,11 @@ Claude API-equivalent cost: about $143 for the first test runs, $53 for the dev 
 - **BARO's score swings** with small changes to the window, so one BARO number on a few cases says little.
 - **The incidents are recorded,** from three demo systems. Nothing here has run on a live one.
 
-All five test cases that Opus and Haiku missed in every run were checked by hand, and their labels are right.
+All five test cases that Opus 5.5 and Haiku 5.5 missed in every run were checked by hand, and their labels are right.
 
 ## Running it
 
-To try it in Claude, the [README](README.md#try-it-in-claude) has one command. The steps below rebuild the full experiment. They need [uv](https://docs.astral.sh/uv/), the RCAEval data (about 4 GB to download, 35 GB on disk), a logged-in [Claude Code](https://claude.com/claude-code) and, for the local models, a GPU. The three-run Claude test below uses about $88 of tokens at API prices.
+To try it in Claude, the [README](README.md#try-it-in-claude) has one command. The steps below rebuild the full experiment. They need [uv](https://docs.astral.sh/uv/), the RCAEval data (about 4 GB to download, 35 GB on disk), a logged-in [Claude Code](https://claude.com/claude-code) and, for the local models, a GPU. The three-run Claude test below used about $88 of tokens at API prices with the 5.5 models. The names `opus`, `sonnet` and `haiku` always mean the newest release, and the saved runs under them are 5.5. To add another version, pass its full name, such as `--models claude-opus-5-6`, so the two don't mix.
 
 To run only the trained model, follow the [README](README.md#run-the-trained-model). Its weights are on [Hugging Face](https://huggingface.co/abhishektuteja/onset-9b).
 

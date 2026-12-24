@@ -11,7 +11,8 @@ import random
 
 from onset.eval.compare import load, table
 
-NAMES = {"opus": "Claude Opus 5.5", "haiku": "Claude Haiku 5.5", "sonnet": "Claude Sonnet 5.5",
+NAMES = {"claude-opus-5-6": "Claude Opus 5.6", "claude-sonnet-5-6": "Claude Sonnet 5.6",
+         "opus": "Claude Opus 5.5", "haiku": "Claude Haiku 5.5", "sonnet": "Claude Sonnet 5.5",
          "gpt-oss-120b": "gpt-oss-120b", "qwen35-35b-a3b": "Qwen3.5-35B", "qwen35-9b": "Same 9B before training",
          "qwen35-9b-sft": "9B after learning from examples", "qwen35-9b-grpo": "Onset 9B (trained)",
          "baro": "BARO (statistics, no AI model)"}
@@ -69,13 +70,14 @@ def svg(height, title, body, c):
 
 def cost_chart(res, c):
     """Accuracy against cost (log scale), with an arrow from the 9B before training to the 9B after."""
-    left, right, top, bottom = 64, 790, 84, 390
+    left, right, top, bottom = 64, 790, 84, 420
     x = lambda usd: left + math.log10(usd) / math.log10(250) * (right - left)
-    y = lambda v: bottom - (v - 0.70) / 0.25 * (bottom - top)
-    title, models = "Training moved a small model next to Claude Opus", res["modes"]["oncall"]
+    y = lambda v: bottom - (v - 0.70) / 0.30 * (bottom - top)
+    models = res["modes"]["oncall"]
+    title = f'Training took a small model from {models["qwen35-9b"]["service"]:.0%} to {models[OURS]["service"]:.0%}'
     at = lambda m: (x(1000 * models[m]["usd"]), y(models[m]["service"]))
     b = heading(title, "Higher finds the right service more often. Further left costs less.", c)
-    for v in (0.7, 0.8, 0.9):
+    for v in (0.7, 0.8, 0.9, 1):
         b += [line(left, y(v), right, y(v), c["grid"]), text(left - 10, y(v) + 5, f"{v:.0%}", c["soft"], anchor="end")]
     b += [text(x(usd), bottom + 24, f"${usd}", c["soft"], anchor="middle") for usd in (1, 10, 100)]
     b.append(text((left + right) / 2, bottom + 48, "Cost of 1,000 runs (each step is 10 times more)", c["soft"], anchor="middle"))
@@ -87,16 +89,17 @@ def cost_chart(res, c):
     b += [line(x0 + 12 * ux, y0 + 12 * uy, ex, ey, c["main"], 3),
           f'<path d="M{x1 - 14 * ux:.1f},{y1 - 14 * uy:.1f} L{ex - 8 * uy:.1f},{ey + 8 * ux:.1f} '
           f'L{ex + 8 * uy:.1f},{ey - 8 * ux:.1f} Z" fill="{c["main"]}"/>']
-    for m, anchor, dx, dy in (("opus", "end", -14, -1), ("sonnet", "start", 14, -1), ("haiku", "start", 14, 14),
+    for m, anchor, dx, dy in (("claude-opus-5-6", "end", -14, -1), ("claude-sonnet-5-6", "end", -14, -1),
+                              ("opus", "end", -14, -1), ("sonnet", "start", 14, -1), ("haiku", "start", 14, 14),
                               ("qwen35-9b", "start", 14, -1)):
         (px, py), r, before = at(m), models[m], m == "qwen35-9b"
         b += [dot(px, py, 7, c["main"] if before else c["mute"], c["bg"], hollow=before),
-              text(px + dx, py + dy, r["name"].removesuffix(" 5.5"), c["ink"], 15, anchor),
+              text(px + dx, py + dy, r["name"], c["ink"], 15, anchor),
               text(px + dx, py + dy + 18, f'{r["service"]:.0%}, ${1000 * r["usd"]:.0f}', c["soft"], anchor=anchor)]
     r = models[OURS]
     b += [dot(x1, y1, 10, c["main"], c["bg"]), text(x1 - 6, y1 - 40, "Onset 9B", c["ink"], 18, weight=600),
           text(x1 - 6, y1 - 20, f'{r["service"]:.0%}, ${1000 * r["usd"]:.2f}', c["ink"], 15, weight=600)]
-    return svg(456, title, b, c)
+    return svg(486, title, b, c)
 
 
 def incident_chart(c):
@@ -123,7 +126,7 @@ def incident_chart(c):
 
 
 def training_chart(res, c):
-    """The 9B after each training stage, for a normal and a late alert, with Opus beside it."""
+    """The 9B after each training stage, for a normal and a late alert, with Opus 5.5 beside it (5.6 has no late-alert runs)."""
     top, bottom, xs, opus_x = 96, 330, (110, 310, 510), 700
     y = lambda v: bottom - (v - 0.5) / 0.5 * (bottom - top)
     title = "Training helped most when the alert came late"
@@ -132,7 +135,7 @@ def training_chart(res, c):
         b += [line(64, y(v), 790, y(v), c["grid"]), text(54, y(v) + 5, f"{v:.0%}", c["soft"], anchor="end")]
     for px, (_, first, second) in zip(xs, STAGES):
         b += [text(px, bottom + 26, first, c["ink"], 15, "middle"), text(px, bottom + 45, second, c["ink"], 15, "middle")]
-    b += [text(opus_x, bottom + 26, "Claude Opus", c["ink"], 15, "middle"),
+    b += [text(opus_x, bottom + 26, "Claude Opus 5.5", c["ink"], 15, "middle"),
           text(opus_x, bottom + 45, "for comparison", c["soft"], 15, "middle")]
     for mode, color, name, label_dy, name_dx, name_dy in (
             ("oncall", c["mute"], "Normal alert", -15, -18, -38),
