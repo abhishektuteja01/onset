@@ -8,7 +8,7 @@ I trained a 9B open model to do this from the alert and the system's own data. I
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/cost-dark.svg">
-  <img src="docs/cost-light.svg" alt="Right service: Claude Opus 5.5 92%, Claude Haiku 5.5 90%, Onset 9B (trained) 89%, Same 9B before training 77%. The trained 9B is also the cheapest.">
+  <img src="docs/cost-light.svg" alt="Right service: Claude Opus 5.5 92%, Claude Haiku 5.5 90%, Claude Sonnet 5.5 83%, Onset 9B (trained) 89%, Same 9B before training 77%. The trained 9B is also the cheapest.">
 </picture>
 
 <sub>147 test incidents, 3 runs each, none used in training. The 9B's cost is estimated from GPU time at $3.50 an hour.</sub>
@@ -17,9 +17,14 @@ I trained a 9B open model to do this from the alert and the system's own data. I
 
 ## Why it's hard
 
-When one service breaks, others fail with it, and the alert only says "the website is slow."
+By the time the alert says "the website is slow," several services look broken.
 
-The public benchmark I used tells the agent the exact second the fault began. A real alert never does. Onset takes that hint away, so the agent has to work out when things went wrong, then where.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/incident-dark.svg">
+  <img src="docs/incident-light.svg" alt="Illustration: the cart service slows down first, then checkout, then the website. The alert fires last.">
+</picture>
+
+The public benchmark I used gives away the exact second the fault began. A real alert never does, so Onset removes that hint.
 
 <br>
 
@@ -31,6 +36,11 @@ flowchart LR
 ```
 
 The model reads metrics, logs and traces through tools. It learned first from good investigations by Claude, then by practicing with rewards (GRPO).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/training-dark.svg">
+  <img src="docs/training-light.svg" alt="The 9B before training, after examples, after rewards, then Claude Opus. Normal alert: 77%, 85%, 89%, 92%. Late alert: 58%, 69%, 80%, 83%.">
+</picture>
 
 <details>
 <summary>See every step of one run</summary>
