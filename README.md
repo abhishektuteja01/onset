@@ -58,7 +58,7 @@ You need the RCAEval clone and `uv sync` from above, then, from the repo folder:
 claude mcp add --scope user onset -- "$(which uv)" run --directory "$PWD" onset mcp
 ```
 
-For Claude Desktop, add this to `claude_desktop_config.json` (Settings > Developer > Edit Config) with your own full paths, then restart it:
+For Claude Desktop, quit the app, add this to `claude_desktop_config.json` with your own full paths (keep what is already there), then open it again. On a Mac the file is in `~/Library/Application Support/Claude/`, on Windows in `%APPDATA%\Claude\`:
 
 ```json
 {"mcpServers": {"onset": {
