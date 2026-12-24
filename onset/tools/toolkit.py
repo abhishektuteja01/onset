@@ -4,10 +4,12 @@ import copy
 import functools
 import json
 import os
+import re
+from re import _constants, _parser
 
 import numpy as np
 from RCAEval.agent.toolkit import TOOLS as RCA_TOOLS
-from RCAEval.agent.toolkit import CaseToolkit, clamp
+from RCAEval.agent.toolkit import CaseToolkit, ToolError, clamp
 from RCAEval.io.time_series import preprocess
 
 from onset import config
@@ -40,6 +42,21 @@ def _tools():
 
 
 TOOLS = _tools()
+
+
+def nested_repeat(tree, inside=False):
+    """True for a pattern like (a+)+, which can take Python's regex engine hours on one log line."""
+    for op, arg in tree:
+        parts, repeats = [], False
+        if op in (_constants.MAX_REPEAT, _constants.MIN_REPEAT):
+            repeats, parts = arg[1] == _constants.MAXREPEAT, [arg[2]]
+        elif op is _constants.SUBPATTERN:
+            parts = [arg[3]]
+        elif op is _constants.BRANCH:
+            parts = arg[1]
+        if (repeats and inside) or any(nested_repeat(p, inside or repeats) for p in parts):
+            return True
+    return False
 
 
 @functools.cache
@@ -99,6 +116,15 @@ class OnCallToolkit(CaseToolkit):
         if pivot is not None:
             self.calls[-1]["args"]["pivot"] = pivot
         return result
+
+    def search_logs(self, service=None, pattern=None, start=None, end=None, limit=None):
+        try:
+            slow = pattern and nested_repeat(_parser.parse(pattern))
+        except re.error:
+            slow = False   # RCAEval's tool reports an invalid pattern
+        if slow:
+            raise ToolError("this pattern repeats a repeat, like (a+)+, and could run for hours; use a simpler one")
+        return super().search_logs(service, pattern, start, end, limit)
 
     def describe_case(self):
         out = super().describe_case()

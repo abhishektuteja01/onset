@@ -1,11 +1,12 @@
 """The on-call app graph (step 14): evidence from tool results, honest agreement, and the extra-runs branch."""
 
 import json
+from types import SimpleNamespace
 
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
-from onset import app
+from onset import app, cli, trace
 
 SERVICES = ["cartservice", "currencyservice", "frontend"]
 
@@ -90,3 +91,19 @@ def test_dead_server(tmp_path, cfg):
     g.invoke(None, conf)
     assert g.get_state(conf).values["note"]["agreement"] == "3 of 3 runs"
     assert asked.count(2) == 2
+
+
+def test_resume_needs_the_same_case(tmp_path, cfg, monkeypatch):
+    # Approving a paused thread with another --case would post the old incident's note under the new one's name.
+    c = {**cfg, "paths": {**cfg["paths"], "app": tmp_path}}
+    result = run("cartservice_cpu", [metric(1, "cartservice_cpu", 10.0, 50.0)])
+    monkeypatch.setattr(trace, "target", lambda: None)   # never send a test's trace
+    monkeypatch.setattr(app, "make_runner", lambda *a, **k: lambda case_dir, k: result)
+    monkeypatch.setattr("builtins.input", lambda _: (_ for _ in ()).throw(EOFError))   # no terminal: the note waits
+    args = dict(model="qwen35-9b-grpo", api_base=None, thread="t")
+    cli.cmd_app(c, SimpleNamespace(case="fake-1", yes=False, **args))
+    with pytest.raises(SystemExit, match="belongs to fake-1"):
+        cli.cmd_app(c, SimpleNamespace(case="fake-2", yes=True, **args))
+    assert not (tmp_path / "t" / "note.md").exists()
+    cli.cmd_app(c, SimpleNamespace(case="fake-1", yes=True, **args))
+    assert "fake-1" in (tmp_path / "t" / "note.md").read_text()

@@ -74,6 +74,8 @@ class Session:
             return result
 
     def open(self, case_id):
+        if not isinstance(case_id, str):
+            return {"error": "case_id must be a string. Call list_cases for the ids."}
         case_dir = self.cases().get(case_id)
         if case_dir is None and case_id in self.listed:
             try:
@@ -92,6 +94,8 @@ class Session:
         """Do this run's tool results back its own top pick? It never sees the true cause, so it cannot say right or wrong."""
         services, ev = self.toolkit.task["candidate_services"], self.cfg["evidence"]
         pick = top_service(self.toolkit.submission["ranks"], services)
+        if pick is None:   # e.g. only carts-db_cpu, a metric of no candidate service
+            return {"pick": None, "status": "not checked: no entry names a candidate service", "evidence": []}
         c = check(self.records, pick, services, ev)
         status = ("supported: its own data shows a clear change" if c["supported"] else
                   "not supported: you looked at its data, but it shows no clear change" if c["looked"] else

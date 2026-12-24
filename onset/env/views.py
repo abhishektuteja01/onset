@@ -85,7 +85,9 @@ def build_views(cfg, cases, modes=MODES):
         inject = json.loads((task_dir / "cases" / c / "task.json").read_text())["inject_time"]
         pages[c] = alert_for(task_dir / "cases" / c, inject, rngs[c], cfg)
     meta, windows = {}, {}  # windows: each case's on-call (start, now), reused by the exact arm
-    for mode in modes:
+    if "exact" in modes and "oncall" not in modes:
+        raise SystemExit("exact reuses the on-call windows: build it together with oncall")
+    for mode in sorted(modes, key=MODES.index):
         view = view_dir(cfg, mode)
         shutil.rmtree(view, ignore_errors=True)
         (view / "cases").mkdir(parents=True)

@@ -16,8 +16,6 @@ case "${1:-}" in
     [ -f runs/sft/train.jsonl ] && rsync -aR runs/sft/train.jsonl "$HOST:$DIR/"
     # GRPO reward table: train cases only, root service and indicator (onset/eval/reward_table.py); never under views/
     [ -f runs/grpo/reward_table.json ] && rsync -aR runs/grpo/reward_table.json "$HOST:$DIR/"
-    # app confidence: dev counts per bucket, no case ids or answers (onset/eval/calibrate.py)
-    for f in runs/app/calibration-*.json; do [ -f "$f" ] || continue; rsync -aR "$f" "$HOST:$DIR/"; done
     ;;
   pull)
     # the app's checkpoint file is one database per machine: a copy would erase this one's paused threads

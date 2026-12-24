@@ -282,7 +282,27 @@
  ],
  "loop": {
   "max_steps": 20,
-  "submit_retries": 2
+  "submit_retries": 2,
+  "max_model_len": 65536,
+  "force_submit": "Limit reached: call submit now with your best ranking.",
+  "use_tools": "Use the tools, and finish by calling submit."
+ },
+ "model": {
+  "name": "qwen35-9b-grpo",
+  "hf": "Qwen/Qwen3.5-9B",
+  "lora": "abhishektuteja/onset-9b",
+  "sampling": {
+   "temperature": 0.7,
+   "top_p": 0.8,
+   "top_k": 20,
+   "presence_penalty": 1.5
+  }
+ },
+ "evidence": {
+  "min_shift_sd": 5,
+  "min_points": 3,
+  "sd_floor_frac": 0.05,
+  "min_ratio": 1.5
  },
  "results": [
   {

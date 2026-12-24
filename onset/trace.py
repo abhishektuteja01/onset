@@ -181,4 +181,5 @@ def send(folder, to, timeout=15):
             sent.write_text(str(done))
         return f"trace sent: {done - start} spans"
     except Exception as e:
-        return f"trace not sent ({type(e).__name__}: {e}); `onset trace-send {folder.name}` tries again"
+        why = type(e).__name__ if isinstance(e, ValueError) else f"{type(e).__name__}: {e}"   # a bad header's ValueError quotes the key
+        return f"trace not sent ({why}); `onset trace-send {folder.name}` tries again"

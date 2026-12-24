@@ -1,0 +1,16 @@
+{
+ "model": "qwen35-9b-grpo",
+ "set": "dev",
+ "runs": 3,
+ "cases": 57,
+ "buckets": {
+  "all+verified": {
+   "n": 54,
+   "correct": 52
+  },
+  "majority+verified": {
+   "n": 3,
+   "correct": 1
+  }
+ }
+}

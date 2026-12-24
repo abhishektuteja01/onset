@@ -32,7 +32,7 @@ RCAEval incident (the answer is kept in a separate file)
    -> on-call view: an alert, and the data around it
    -> tools: metrics, logs, traces, call graph, submit
    -> agent: Claude, or a local model
-   -> scorer (the only code that reads the answer) + evidence check
+   -> scorer (reads the answer; the agent never can) + evidence check
 ```
 
 ### Incidents
@@ -97,7 +97,7 @@ Seeing the service in a ranked list does not count. The check agreed with a blin
 
 ### The app
 
-`onset app` is a LangGraph graph: three investigations in parallel, then an evidence check, then an incident note. If the runs disagree or the evidence is missing, two more go out. A person approves the note before it is posted, and a stopped run can resume. Confidence is how often the model was right on dev cases with the same agreement and evidence result.
+`onset app` is a LangGraph graph: three investigations in parallel, then an evidence check, then an incident note. If the runs disagree or the evidence is missing, two more go out. A person approves the note before it is saved as final, and a stopped run can resume. Confidence is how often the model was right on dev cases with the same agreement and evidence result.
 
 Every run is traced with OpenTelemetry to `runs/app/<thread>/trace.jsonl`. To send traces to Langfuse, put this in `.env.tracing` (git-ignored):
 
@@ -112,7 +112,7 @@ Every push to `main` and every pull request runs the tests and `onset gate`. It 
 
 - **Leaks:** builds views of four made-up incidents and audits them.
 - **Replay:** re-grades 171 saved runs. Any changed grade fails.
-- **Exam:** fails if the prompts, tools or tool results changed.
+- **Exam:** fails if the prompts, tools, tool results, model sampling or evidence thresholds changed.
 
 A second job, `install-smoke`, installs the package the way a stranger would and solves a made-up incident. The gate cannot tell whether a new prompt is better. That needs a full model run.
 
@@ -150,7 +150,7 @@ Paired gaps on the same cases:
 
 - **The skill carries over.** The gain on Train Ticket, which it never trained on, is the same size as the gain overall.
 - **Late alerts improved most:** 0.57 before training, 0.80 after.
-- **The fault type is harder than the service.** The trained 9B gets both right in 59% of runs, Opus in 60%.
+- **The fault type is harder than the service.** The trained 9B gets both right in 59% of runs, Opus in 60%. Delay and packet loss both count as "latency", so this means the right kind of metric, not the exact fault.
 
 ### What moved the scores
 
@@ -222,7 +222,7 @@ configs/       settings, the frozen split, the test plan, case fingerprints
 onset/env/     alerts, views, leak audit, made-up incidents, case downloads
 onset/tools/   the agent's tools and both MCP servers
 onset/agents/  Claude, local models, BARO, prompts
-onset/eval/    the only code that reads answers: scoring, evidence check, comparisons, CI gate, charts
+onset/eval/    the code that reads answers: scoring, evidence check, comparisons, CI gate, charts
 onset/train/   SFT and GRPO
 onset/app.py   the on-call app; onset/trace.py traces it
 cluster/       Slurm jobs and file sync

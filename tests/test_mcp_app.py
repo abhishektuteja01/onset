@@ -93,3 +93,11 @@ def test_bad_pivot(tmp_path, empty, pivot):
     assert "pivot must be inside" in s.call("rank_anomalies", {"modality": "metrics", "pivot": pivot})["error"]
     assert s.toolkit.calls[-1]["ok"] is False
     assert "error" not in s.call("get_metric", {"name": "cartservice_cpu"})
+
+
+def test_slow_log_pattern(tmp_path, empty):
+    # (\w+\s?)+$ backtracks for hours on one long line, and the chat's server would hang with it.
+    s = Session(empty, tmp_path / "demo")
+    s.call("open_case", {"case_id": "fake-1"})
+    assert "repeats a repeat" in s.call("search_logs", {"pattern": r"(\w+\s?)+$"})["error"]
+    assert s.call("search_logs", {"pattern": r"timeout after \d+ ms|refused.*"})["matches"] > 0

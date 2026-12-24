@@ -27,6 +27,7 @@ from onset.eval.evidence import _trace_row, best_split, check, load_records, loo
 
 class State(TypedDict, total=False):
     case_dir: str
+    model: str
     case_id: str
     page: str
     services: list

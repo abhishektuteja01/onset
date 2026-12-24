@@ -33,7 +33,7 @@ uv run onset gate   # checks for leaks and changed scores
 
 ## Rules when changing code
 
-1. Only scoring code reads the answers (`*.answers.jsonl`). They never reach a prompt, a tool or the MCP server.
+1. Only scoring code and the leak audit read the answers (`*.answers.jsonl`). They never reach a prompt, a tool or the MCP server.
 2. Nothing the agent sees may give away when the fault began. Run `uv run onset audit` after changing how cases are built.
 3. Never train or tune on test cases.
 4. After changing the prompt or tools, re-run the models before comparing scores.

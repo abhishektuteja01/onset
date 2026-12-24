@@ -354,7 +354,7 @@ def cmd_app(cfg, a):
     from onset import app, trace
 
     model, root = a.model or cfg["app"]["model"], cfg["paths"]["app"]
-    cal_file = root / f"calibration-{model}.json"
+    cal_file = config.CONFIGS / f"calibration-{model}.json"
     calibration = json.loads(cal_file.read_text())["buckets"] if cal_file.exists() else {}
     if not calibration:
         print(f"no {cal_file.name}: confidence shows as unknown (run `onset app-calibrate`)")
@@ -368,13 +368,16 @@ def cmd_app(cfg, a):
         runner = app.make_runner(cfg, model, out, a.api_base, tracer)
         graph = app.build(runner, cfg["app"], cfg["evidence"], calibration, saver, tracer)
         state = graph.get_state(conf)
+        started = state.values and (Path(state.values["case_dir"]).name, state.values.get("model", model))
+        if started and started != (case.name, model):   # else the old case's note would be approved as this one's
+            raise SystemExit(f"thread {thread} belongs to {started[0]} with {started[1]}, not {case.name} with {model}")
         if not state.next and state.values:   # finished: a new invoke would append its runs to the old vote
             print(f"thread {thread} already finished; its note is in {out}. Leave out --thread to start a new one.")
             return
         try:
             with tracer.span("onset app", "agent", {"case_id": case.name, "model": model}) as root_span:
                 if not state.next:   # a new thread
-                    graph.invoke({"case_dir": str(case)}, conf)
+                    graph.invoke({"case_dir": str(case), "model": model}, conf)
                 elif state.next != ("review",):   # resume a thread that stopped mid-way; finished runs are reused
                     graph.invoke(None, conf)
                 note = graph.get_state(conf).values["note"]
@@ -411,8 +414,7 @@ def cmd_app_calibrate(cfg, a):
 
     model = a.model or cfg["app"]["model"]
     buckets, n = calibrate(cfg, model)
-    out = cfg["paths"]["app"] / f"calibration-{model}.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
+    out = config.CONFIGS / f"calibration-{model}.json"
     out.write_text(json.dumps({"model": model, "set": "dev", "runs": cfg["app"]["runs"], "cases": n,
                                "buckets": buckets}, indent=1))
     for k, b in sorted(buckets.items()):
@@ -440,6 +442,8 @@ def cmd_gate(cfg, a):
 
 
 def main(argv=None):
+    from onset.env.views import MODES
+
     ap = argparse.ArgumentParser(prog="onset", description=__doc__)
     ap.add_argument("--config", help="settings file (default: configs/default.toml)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -452,7 +456,7 @@ def main(argv=None):
     v = sub.add_parser("views", help="build views: the pilot cases, or every case of a split (--split)")
     v.add_argument("--split", choices=["dev", "train", "test"])
     v.add_argument("--dataset", help="with --split: only this system")
-    v.add_argument("--modes", nargs="+", help="modes to build (default: all)")
+    v.add_argument("--modes", nargs="+", choices=MODES, help="modes to build (default: all)")
     v.add_argument("--seed", type=int, help="with --split: a view variant, views/<split>/s<seed>/ (default: [cases] seed)")
     sub.add_parser("split", help="write the train/dev/test split once; afterwards check it is unchanged")
     r = sub.add_parser("run", help="run Claude models and BARO over the views")
@@ -510,7 +514,7 @@ def main(argv=None):
     ag.add_argument("--yes", action="store_true", help="approve the note without asking")
     ts = sub.add_parser("trace-send", help="send an app thread's saved trace (address and keys in .env.tracing)")
     ts.add_argument("thread", help="a folder name under runs/app/")
-    ac = sub.add_parser("app-calibrate", help="dev accuracy per (agreement, verified) bucket -> runs/app/calibration-<model>.json")
+    ac = sub.add_parser("app-calibrate", help="dev accuracy per (agreement, verified) bucket -> configs/calibration-<model>.json")
     ac.add_argument("--model", help="default: [app] model")
     ga = sub.add_parser("gate", help="CI gate: leak audit on fake incidents, re-grade saved runs, unchanged exam (exits 1)")
     ga.add_argument("--update", action="store_true", help="accept the current grades and exam as the expected ones")

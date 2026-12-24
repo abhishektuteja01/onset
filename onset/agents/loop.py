@@ -20,6 +20,10 @@ import litellm
 from onset.agents import prompts
 
 
+FORCE_SUBMIT = "Limit reached: call submit now with your best ranking."   # the CI gate watches both (onset/eval/gate.py)
+USE_TOOLS = "Use the tools, and finish by calling submit."
+
+
 def run_case(case_dir, model, toolkit_cls, tool_specs, completion, max_steps, temperature, submit_retries):
     """Investigate one case; returns (prediction dict, trajectory records)."""
     toolkit = toolkit_cls(case_dir)
@@ -36,7 +40,7 @@ def run_case(case_dir, model, toolkit_cls, tool_specs, completion, max_steps, te
         kwargs = {"model": model, "messages": messages, "tools": tool_specs, "temperature": temperature}
         if forced:
             if not noted:  # first forced turn
-                messages.append({"role": "user", "content": "Limit reached: call submit now with your best ranking."})
+                messages.append({"role": "user", "content": FORCE_SUBMIT})
                 noted = True
             kwargs["tool_choice"] = {"type": "function", "function": {"name": "submit"}}
 
@@ -76,7 +80,7 @@ def run_case(case_dir, model, toolkit_cls, tool_specs, completion, max_steps, te
         last_results = []
 
         if not tool_calls and not forced:
-            messages.append({"role": "user", "content": "Use the tools, and finish by calling submit."})
+            messages.append({"role": "user", "content": USE_TOOLS})
             continue
         for tc in tool_calls:
             try:

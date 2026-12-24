@@ -4,8 +4,8 @@ leaks  : build views of a fake incident set with the real view code, run the lea
          true fault start in the text an on-call agent gets first.
 replay : re-grade saved dev runs; every grade must match tests/replay/grades.json. Any change fails, up or down:
          a scorer that got too generous raises the score.
-exam   : everything the model sees on the fake cases (prompts, tool list, tool results) must match
-         tests/replay/exam.json. A saved run cannot get worse when a prompt changes, so replay alone would miss it.
+exam   : everything the model sees on the fake cases (prompts, tool list, tool results), its sampling settings and the
+         evidence check's thresholds must match tests/replay/exam.json. A saved run cannot get worse when a prompt changes, so replay alone would miss it.
 
 An intended change: `onset gate --update`, and the changed grades or exam show up in the diff. A changed exam means
 the baselines must be re-run before any comparison (rule 5), then `onset gate --pack` saves the new runs.
@@ -18,6 +18,7 @@ import tempfile
 from pathlib import Path
 
 from onset import config
+from onset.agents.loop import FORCE_SUBMIT, USE_TOOLS
 from onset.agents.prompts import full_prompt
 from onset.config import load_split
 from onset.env.audit import audit_views
@@ -58,10 +59,14 @@ def check_leaks(c):
 def exam(c):
     """What the model sees on the fake cases, readable in a diff."""
     tk = OnCallToolkit(cases(c, "oncall")[0])
+    model = next(m for m in c["local"]["models"] if m["name"] == c["gate"]["model"])
     return {"prompts": {f"{m}/{d.name}": full_prompt(json.loads((d / "task.json").read_text())).split("\n")
                         for m in ALERT_MODES for d in cases(c, m)},
             "tools": TOOLS,
-            "loop": {k: c["local"][k] for k in ("max_steps", "submit_retries")},
+            "loop": {**{k: c["local"][k] for k in ("max_steps", "submit_retries", "max_model_len")},
+                     "force_submit": FORCE_SUBMIT, "use_tools": USE_TOOLS},
+            "model": {k: model.get(k) for k in ("name", "hf", "lora", "sampling")},
+            "evidence": c["evidence"],
             "results": [{"call": name, "args": args, "result": tk.call(name, args)} for name, args in CALLS]}
 
 

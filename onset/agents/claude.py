@@ -52,7 +52,7 @@ def run_case(mode, model, case_dir, out_dir, timeout):
         stop = None if code == 0 else f"exit_{code}"
         (rec / "stderr.txt").write_text(stderr[-20000:])
     except subprocess.TimeoutExpired as e:
-        text = lambda x: (x or b"").decode() if isinstance(x, bytes) else (x or "")
+        text = lambda x: (x or b"").decode(errors="replace") if isinstance(x, bytes) else (x or "")
         stdout, stderr, stop = text(e.stdout), text(e.stderr), "timeout"
     shutil.rmtree(work, ignore_errors=True)
     (rec / "stream.jsonl").write_text(stdout)
