@@ -74,6 +74,7 @@ uv run onset app-calibrate          # app confidence: dev accuracy per (agreemen
 uv run onset app --case views/dev/oncall-re2-ob/cases/re2-ob-0001   # page -> note; --model haiku, --yes, --thread
 uv run onset trace-send <thread>    # send a saved app trace to Langfuse (e.g. after `sync.sh pull app`); keys in .env.tracing
 uv run onset mcp                    # installable MCP server (README): the chat opens demo and dev cases; records in runs/mcp/, never scored
+uv run onset charts                 # README charts and docs/results.json from the results store; tests/test_readme.py checks the README against it
 uv run onset pack-cases             # dev on-call cases -> runs/case_zips/ for a GitHub release, fingerprints -> configs/cases.json
 uv run onset gate                   # CI gate: leaks, replay grades, exam; --update (scoring changed), --pack (baselines re-run)
 uv run pytest                       # tests; data-dependent ones skip without views/ and runs/

@@ -1,0 +1,201 @@
+{
+ "gpu_usd_per_hour": 3.5,
+ "modes": {
+  "oncall": {
+   "baro": {
+    "name": "BARO (statistics, no AI model)",
+    "cases": 147,
+    "runs": 147,
+    "service": 0.3197,
+    "low": 0.2449,
+    "high": 0.3946,
+    "fault_type": 0.1769,
+    "backed": 0.0,
+    "tool_calls": 0.0,
+    "usd": 0.0
+   },
+   "gpt-oss-120b": {
+    "name": "gpt-oss-120b",
+    "cases": 147,
+    "runs": 441,
+    "service": 0.7642,
+    "low": 0.7007,
+    "high": 0.8254,
+    "fault_type": 0.4535,
+    "backed": 0.7143,
+    "tool_calls": 16.0,
+    "usd": 0.00529
+   },
+   "haiku": {
+    "name": "Claude Haiku 5.5",
+    "cases": 147,
+    "runs": 441,
+    "service": 0.898,
+    "low": 0.8549,
+    "high": 0.9388,
+    "fault_type": 0.5442,
+    "backed": 0.898,
+    "tool_calls": 16.0,
+    "usd": 0.00671
+   },
+   "opus": {
+    "name": "Claude Opus 5.5",
+    "cases": 147,
+    "runs": 441,
+    "service": 0.9161,
+    "low": 0.873,
+    "high": 0.9546,
+    "fault_type": 0.5986,
+    "backed": 0.9093,
+    "tool_calls": 9.0,
+    "usd": 0.14457
+   },
+   "qwen35-35b-a3b": {
+    "name": "Qwen3.5-35B",
+    "cases": 147,
+    "runs": 441,
+    "service": 0.7574,
+    "low": 0.6916,
+    "high": 0.8186,
+    "fault_type": 0.424,
+    "backed": 0.7551,
+    "tool_calls": 21.0,
+    "usd": 0.00667
+   },
+   "qwen35-9b": {
+    "name": "Same 9B before training",
+    "cases": 147,
+    "runs": 441,
+    "service": 0.7664,
+    "low": 0.7052,
+    "high": 0.8254,
+    "fault_type": 0.4172,
+    "backed": 0.7664,
+    "tool_calls": 24.0,
+    "usd": 0.00765
+   },
+   "qwen35-9b-grpo": {
+    "name": "Onset 9B (trained)",
+    "cases": 147,
+    "runs": 441,
+    "service": 0.8934,
+    "low": 0.8503,
+    "high": 0.932,
+    "fault_type": 0.5941,
+    "backed": 0.8934,
+    "tool_calls": 9.0,
+    "usd": 0.0015
+   },
+   "qwen35-9b-sft": {
+    "name": "9B after learning from examples",
+    "cases": 147,
+    "runs": 441,
+    "service": 0.8549,
+    "low": 0.805,
+    "high": 0.9002,
+    "fault_type": 0.5556,
+    "backed": 0.8526,
+    "tool_calls": 12.0,
+    "usd": 0.00369
+   },
+   "sonnet": {
+    "name": "Claude Sonnet 5.5",
+    "cases": 147,
+    "runs": 441,
+    "service": 0.8322,
+    "low": 0.771,
+    "high": 0.8889,
+    "fault_type": 0.5102,
+    "backed": 0.7166,
+    "tool_calls": 5.0,
+    "usd": 0.04884
+   }
+  },
+  "widedelay": {
+   "baro": {
+    "name": "BARO (statistics, no AI model)",
+    "cases": 147,
+    "runs": 147,
+    "service": 0.2517,
+    "low": 0.1837,
+    "high": 0.3265,
+    "fault_type": 0.1633,
+    "backed": 0.0,
+    "tool_calls": 0.0,
+    "usd": 0.0
+   },
+   "haiku": {
+    "name": "Claude Haiku 5.5",
+    "cases": 147,
+    "runs": 441,
+    "service": 0.8345,
+    "low": 0.78,
+    "high": 0.8844,
+    "fault_type": 0.4717,
+    "backed": 0.8299,
+    "tool_calls": 18.0,
+    "usd": 0.00748
+   },
+   "opus": {
+    "name": "Claude Opus 5.5",
+    "cases": 147,
+    "runs": 441,
+    "service": 0.8254,
+    "low": 0.7687,
+    "high": 0.8798,
+    "fault_type": 0.5578,
+    "backed": 0.8254,
+    "tool_calls": 9.0,
+    "usd": 0.159
+   },
+   "qwen35-9b": {
+    "name": "Same 9B before training",
+    "cases": 147,
+    "runs": 441,
+    "service": 0.576,
+    "low": 0.5011,
+    "high": 0.6485,
+    "fault_type": 0.3243,
+    "backed": 0.5737,
+    "tool_calls": 26.0,
+    "usd": 0.00846
+   },
+   "qwen35-9b-grpo": {
+    "name": "Onset 9B (trained)",
+    "cases": 147,
+    "runs": 441,
+    "service": 0.7982,
+    "low": 0.7415,
+    "high": 0.8503,
+    "fault_type": 0.542,
+    "backed": 0.7914,
+    "tool_calls": 10.0,
+    "usd": 0.00166
+   },
+   "qwen35-9b-sft": {
+    "name": "9B after learning from examples",
+    "cases": 147,
+    "runs": 441,
+    "service": 0.6871,
+    "low": 0.619,
+    "high": 0.7506,
+    "fault_type": 0.4467,
+    "backed": 0.6667,
+    "tool_calls": 12.0,
+    "usd": 0.00403
+   },
+   "sonnet": {
+    "name": "Claude Sonnet 5.5",
+    "cases": 147,
+    "runs": 441,
+    "service": 0.6485,
+    "low": 0.5737,
+    "high": 0.7188,
+    "fault_type": 0.381,
+    "backed": 0.585,
+    "tool_calls": 6.0,
+    "usd": 0.05285
+   }
+  }
+ }
+}
