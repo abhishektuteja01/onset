@@ -6,15 +6,14 @@ This file explains what the project is, how each part works, what we have measur
 
 ## Status and next step
 
-- **Done:** step 14: `onset app` runs a page through a LangGraph graph (3 parallel runs, extra runs on a split vote, evidence check on the pick, human approval) and writes an incident note (section 4.7, D-020). Smoke run with Haiku on re2-ob-0001: 3 of 3 agree, right service, about $0.016; the GRPO 9B on Explorer (job 12861838) gave the same root cause and evidence, 3 of 3.
-- **Next:** step 15. The CI gate is done and green on GitHub (section 4.8, D-021). The installable MCP server is done and checked in Claude Code and Claude Desktop (section 4.3, D-022). Tracing works in Langfuse with Claude and the 9B (section 4.7, D-023). The one-command MCP install is built (D-024); when the repo goes public, upload `runs/case_zips/` to a GitHub release named `cases-v1` and try the README install.
+- **Done:** step 15: the CI gate and `install-smoke` are green on GitHub (section 4.8, D-021), `onset mcp` installs with one command and downloads real cases on first open (section 4.3, D-022, D-024), and app runs are traced in Langfuse, with Claude and the 9B (section 4.7, D-023).
+- **Next:** step 16, the write-up. When the repo goes public: upload `runs/case_zips/` to a GitHub release named `cases-v1`, then try the README install.
 - **Open issues:**
-  - The repo goes public after step 16. Until then a red gate only warns (GitHub blocks merges on private repos only with a paid plan). Before going public: check the git history for private details and RCAEval's data licence for `tests/replay/`, then require the `gate` check on `main`.
+  - The repo goes public after step 16. Until then a red gate only warns (GitHub blocks merges on private repos only with a paid plan). Before going public: check the git history for private details and credit RCAEval's data (CC BY 4.0) for `tests/replay/`, then require the `gate` check on `main`.
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
   - `onset views --modes widedelay` alone overwrites `oncall-<ds>.alerts.csv` with only the wide-delay column; build wide delay together with on-call.
   - Early false alarms are skipped, not shown (D-005). On OB the rebuild counted 2 early detector firings; on TT test the detector fired before the fault in 76 of 90 cases (68 services). Real on-call shows them; try that later.
   - Evidence check v2: count callers' spans to the root (a delay shows there, not on the root's own spans), and set a minimum request count for trace rows (some p90s rest on 19 requests).
-  - Evidence check v1 on TT: 4 of 10 hand-check runs labelled (`runs/handcheck_tt/`, 3 of 4 agree on first reading, 4 of 4 on review); the "backed" share on TT stays provisional until all 10 are labelled.
   - Label audit (2026-12-23) of the 5 test cases Opus and Haiku missed in every on-call run: all 5 labels are right (the injected service shows the fault from 20–30 s after injection). Causes: (a) `rank_anomalies`' baseline ends 180 s before the pivot, which on-call is the alert, so a late page puts post-fault data in the baseline and a short burst near the alert tops the ranking (re2-tt-0010, -0058, -0068); (b) 4 of 147 on-call test views start after the fault (alert 600–660 s late: re2-ob-0082, re2-ss-0013, re2-ss-0023, re2-tt-0085), so no agent sees the service healthy; (c) short periodic CPU bursts (TT `ts-route-service` in 19 of 90 oracle windows, plus food, food-map, shipping) fool agents. Any fix changes the test views or tools, so every baseline re-runs (rule 5).
   - The 20-turn limit counts turns, not calls (forced in 63% of gpt-oss step 8 test runs); on dev it was never the main cause of a failure (section 7.5).
 
@@ -204,7 +203,7 @@ A correct name is not enough on its own. A model can name the right service by l
 - `trace_summary` rows for the root count when p90 latency or error rate moves 1.5x up or down across the run's pivot.
 - A ranked list (`rank_anomalies`) is not a look at the root, and log groups are too noisy to count in v1.
 
-It agreed with a blind hand check on 9 of 10 pilot runs.
+It agreed with a blind hand check on 9 of 10 pilot runs, and on 9 of 10 Train Ticket test runs.
 
 ### 4.6 Training the small model (phase 3)
 
@@ -389,7 +388,7 @@ On-call by system: Opus 0.85 / 0.92 / 0.79 (OB / SS / TT), Qwen3.5-9B 0.36 / 0.4
 - **Qwen3.5-9B, the model to train, sits with Sonnet, well behind Haiku.** 3 runs in every arm (1,332 runs, 3.4 H200-hours, thinking off): on-call 0.49, Haiku − 9B +0.23 [+0.16, +0.30], 9B − Sonnet +0.04 [−0.02, +0.10], 9B − BARO +0.17 [+0.11, +0.22]. Hiding the start costs it −0.29 [−0.38, −0.20] (run 1), like Sonnet. 17 runs never submitted, all on TT (8 in wide delay stop after 2–3 calls); none overflowed its context.
 - **Bigger open models do not beat the 9B.** On-call only, 3 runs each (882 runs, 2.3 H200-hours with setup; gpt-oss at medium reasoning effort, Qwen3.5-35B-A3B thinking off): 35B-A3B − 9B +0.02 [−0.03, +0.07], gpt-oss − 9B −0.00 [−0.05, +0.05], Haiku − gpt-oss +0.24 [+0.17, +0.30], Haiku − 35B-A3B +0.21 [+0.15, +0.27]. 35B-A3B − Sonnet +0.06 [+0.01, +0.11]; gpt-oss − Sonnet +0.03 [−0.02, +0.09]. 6 runs never submitted (4 gpt-oss, 2 35B-A3B), all because every forced submit named a metric that is not a candidate.
 - **The 20-turn limit binds the local models.** It counts turns, not calls, and the forced submit came at the limit in 63% of gpt-oss runs (one call per turn, 18.8 calls), 53% of 9B runs and 20% of 35B-A3B runs (several calls per turn). Look at this in step 9.
-- **Sonnet stays lazy:** 6.5 calls per case, and half its correct on-call answers skip the root's own data. Opus and Haiku back every correct answer. The evidence check is hand-checked on OB only so far (rule 6), so the "backed" share on TT is provisional.
+- **Sonnet stays lazy:** 6.5 calls per case, and half its correct on-call answers skip the root's own data. Opus and Haiku back every correct answer. The evidence check agrees with a hand check on OB and on TT (9 of 10 runs each, D-013).
 
 ### 7.5 Step 9: error analysis, tool and prompt fixes
 
@@ -540,7 +539,7 @@ Pre-registered comparisons (paired, b − a [95% CI]; cases better / worse):
 - **The biggest gain is on the later page:** wide delay 0.58 → 0.80; the drop from on-call halves (−0.19 → −0.10). It ties Haiku there too, but trails it on TT wide delay (0.69 vs 0.76): finding the fault start from the data on a new system is the weakest spot left.
 - **Exploratory (not on the list):** SFT and GRPO tie on oracle (0.95 each), but GRPO leads on wide delay (0.80 vs 0.69), so most of what RL added is finding the start when the page is late.
 - **App model (D-019):** by the pre-registered rule (the cheapest model whose AC@1 is not clearly below the best), the SFT + GRPO 9B.
-- **Read with care:** every correct GRPO run on-call is backed by evidence check v1 (0.89 correct and backed = 0.89 AC@1), but on TT the check is hand-checked on only 4 of 10 runs (3 agree on first reading; the fourth was root trace rows the labeller missed), so the TT backed share is provisional. One Opus oracle run never submitted and counts as wrong.
+- **Read with care:** every correct GRPO run on-call is backed by evidence check v1 (0.89 correct and backed = 0.89 AC@1), and on TT the check agrees with a blind hand check on 9 of 10 runs (the tenth was root trace rows the labeller missed; 10 of 10 on review). One Opus oracle run never submitted and counts as wrong.
 
 ## 8. Build plan
 
