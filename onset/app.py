@@ -224,7 +224,13 @@ def _traced_run(run, tracer, model, out_dir, claude):
     return traced
 
 
+class RunFailed(Exception):
+    """The model never answered (server down, usage limit). Not a vote: the thread stops and can be resumed."""
+
+
 def _run_result(p, rec):
+    if p.get("failed"):
+        raise RunFailed(p.get("stop") or "the run failed")
     dropped = set(p.get("dropped_seqs") or [])   # results cut on context overflow: the model never saw them
     records = load_records(rec)
     if records is not None:

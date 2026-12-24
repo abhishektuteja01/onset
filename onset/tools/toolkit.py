@@ -81,8 +81,12 @@ class OnCallToolkit(CaseToolkit):
         args = dict(args or {})
         pivot = args.pop("pivot", None) if name in PIVOT_TOOLS else None
         if pivot is not None:
-            pivot = int(float(pivot))
-            if not self.window["start"] < pivot < self.window["end"]:
+            try:
+                pivot = int(float(pivot))
+                inside = self.window["start"] < pivot < self.window["end"]
+            except (TypeError, ValueError, OverflowError):   # "alert", nan, inf, a list
+                inside = False
+            if not inside:
                 err = f"pivot must be inside the telemetry window {self.window['start']}..{self.window['end']}"
                 self.calls.append({"seq": len(self.calls) + 1, "tool": name, "args": {**args, "pivot": pivot},
                                    "ok": False, "error": err, "result_chars": 0, "ms": 0})

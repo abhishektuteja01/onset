@@ -2,6 +2,7 @@
 
 import json
 
+import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
 from onset import app
@@ -66,3 +67,26 @@ def test_disagreement_routes_to_more_runs(tmp_path, cfg):
     state, asked = invoke(tmp_path / "b", cfg, split)
     assert asked == list(range(1, total + 1))   # split vote: extra runs, then stops
     assert state["consensus"]["total"] == total
+
+
+def test_dead_server(tmp_path, cfg):
+    # A run the server never answered is not a vote for "unknown": the thread stops, then resumes with only that run.
+    with pytest.raises(app.RunFailed):
+        app._run_result({"failed": True, "stop": "error: ConnectionError"}, tmp_path)
+    (tmp_path / "task.json").write_text(json.dumps({"case_id": "c1", "alert_text": "page", "candidate_services": SERVICES}))
+    down, asked = {2}, []
+
+    def runner(case_dir, k):
+        asked.append(k)
+        if k in down:
+            raise app.RunFailed("error: ConnectionError")
+        return run("currencyservice_cpu", [metric(1, "currencyservice_cpu", 10.0, 50.0)])
+
+    g, conf = app.build(runner, cfg["app"], cfg["evidence"], {}, InMemorySaver()), {"configurable": {"thread_id": "t"}}
+    with pytest.raises(app.RunFailed):
+        g.invoke({"case_dir": str(tmp_path)}, conf)
+    assert "note" not in g.get_state(conf).values
+    down.clear()
+    g.invoke(None, conf)
+    assert g.get_state(conf).values["note"]["agreement"] == "3 of 3 runs"
+    assert asked.count(2) == 2

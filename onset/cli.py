@@ -1,7 +1,9 @@
-"""The one command: uv run onset <audit|views|split|run|prior|run-local|local-check|serve-env|score|compare|shortcut|sft-data|sft-train|grpo-table|grpo-train|app|app-calibrate|gate> [--config path]."""
+"""The one command: uv run onset <command> [--config path]."""
 
 import argparse
 import json
+import os
+import shutil
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
@@ -91,9 +93,11 @@ def cmd_run(cfg, a):
             out = runs / f"{mode}-baro"
             if not (a.split and (out / "preds.jsonl").exists()):  # BARO: every case of the view, once per split
                 save_config(cfg, out)
-                with open(out / "preds.jsonl", "w") as f:
+                part = out / "preds.part.jsonl"   # renamed when complete: a stopped pass must not look finished
+                with open(part, "w") as f:
                     for case in cases:
                         f.write(json.dumps(run_baro(mode, case, cfg["baro"]["top_k"])) + "\n")
+                os.replace(part, out / "preds.jsonl")
             if picked is not None:
                 keep = set(picked[ds])
                 cases = [x for x in cases if x.name in keep]
@@ -301,9 +305,11 @@ def cmd_charts(cfg, a):
 
 
 def cmd_pack_cases(cfg, a):
-    from onset.env.cases import pack
+    from onset.env.cases import manifest, pack
 
     listed = pack(cfg, Path(a.out))
+    if not listed or manifest().keys() - listed.keys():   # e.g. the data drive is not plugged in
+        raise SystemExit(f"packed {len(listed)} cases, but {len(manifest())} are published; configs/cases.json left as it was")
     (config.CONFIGS / "cases.json").write_text(json.dumps(listed, indent=1) + "\n")
     print(f"{len(listed)} dev on-call cases, {sum(x['bytes'] for x in listed.values()) / 1e6:.0f} MB -> {a.out}; "
           "fingerprints -> configs/cases.json")
@@ -313,6 +319,29 @@ def cmd_mcp(cfg, a):
     from onset.tools.mcp_app import serve
 
     serve(cfg)
+
+
+def find_case(cfg, name):
+    """An on-call case folder: a path, a made-up incident (fake-1) or a published dev case (downloaded once)."""
+    from onset.env.cases import fetch, manifest
+    from onset.env.fake import FAKE, build_fake, fake_cfg
+    from onset.env.views import view_dir
+
+    if (Path(name) / "task.json").exists():
+        return Path(name).resolve()
+    if name in FAKE:
+        root = cfg["paths"]["app"] / "demo"   # kept: a resumed thread reads the same folder
+        case = view_dir(fake_cfg(cfg, root), "oncall") / "cases" / name
+        if not (case / "task.json").exists():
+            shutil.rmtree(root, ignore_errors=True)
+            build_fake(cfg, root)
+        return case.resolve()
+    if name in (listed := manifest()):
+        try:
+            return fetch(cfg, name, listed).resolve()
+        except (OSError, ValueError) as e:
+            raise SystemExit(f"could not download {name}: {e}")
+    raise SystemExit(f"no such case: {name}. Give a case folder, fake-1 to fake-4, or an id from configs/cases.json")
 
 
 def cmd_app(cfg, a):
@@ -329,7 +358,7 @@ def cmd_app(cfg, a):
     calibration = json.loads(cal_file.read_text())["buckets"] if cal_file.exists() else {}
     if not calibration:
         print(f"no {cal_file.name}: confidence shows as unknown (run `onset app-calibrate`)")
-    case = Path(a.case).resolve()
+    case = find_case(cfg, a.case)
     thread = a.thread or f"{case.name}-{time.strftime('%Y%m%d-%H%M%S')}"
     out = root / thread
     out.mkdir(parents=True, exist_ok=True)
@@ -360,11 +389,14 @@ def cmd_app(cfg, a):
                 with tracer.span("review", input=app.render(note)) as s:
                     graph.invoke(Command(resume={"approved": ok}), conf)
                     trace.output(s, {"approved": ok, "asked": not a.yes})
+                if ok:   # before the trace is sent: a Ctrl-C during the send must not lose an approved note
+                    (out / "note.md").write_text(app.render(note))
+                    (out / "note.json").write_text(json.dumps(note, indent=1))
+        except app.RunFailed as e:
+            raise SystemExit(f"the model did not answer: {e}\nNo note was written. Fix that, then resume with "
+                             f"--case {a.case} --thread {thread}")
         finally:   # also after a crash or Ctrl-C: the spans so far say where it stopped
             print(trace.send(out, trace.target()))
-    if ok:
-        (out / "note.md").write_text(app.render(note))
-        (out / "note.json").write_text(json.dumps(note, indent=1))
     print(f"{'posted' if ok else 'not posted'}: {out}  (thread {thread})")
 
 
@@ -471,7 +503,7 @@ def main(argv=None):
     st.add_argument("--out", help="adapter and checkpoints folder (default: <paths.sft>/lora)")
     st.add_argument("--max-steps", type=int, help="stop after N optimizer steps, evaluating and saving there (smoke test)")
     ag = sub.add_parser("app", help="on-call app: one page (an on-call case folder) -> an incident note, after approval")
-    ag.add_argument("--case", required=True, help="an on-call case folder, e.g. views/dev/oncall-re2-ob/cases/re2-ob-0001")
+    ag.add_argument("--case", required=True, help="fake-1 to fake-4, a published case id such as re2-ob-0001, or an on-call case folder")
     ag.add_argument("--model", help="a [[local.models]] name or a [claude] alias (default: [app] model)")
     ag.add_argument("--api-base", help="vLLM server address (default: [local] api_base)")
     ag.add_argument("--thread", help="resume this thread id (default: a new one)")
@@ -488,6 +520,22 @@ def main(argv=None):
     pc.add_argument("--out", default="runs/case_zips")
     sub.add_parser("mcp", help="MCP server for Claude Code and Claude Desktop: open demo and dev cases from the chat (stdio)")
     a = ap.parse_args(argv)
+    try:
+        run_command(a)
+    except (FileNotFoundError, ModuleNotFoundError) as e:   # no data, no GPU packages, or no claude command here
+        raise SystemExit(f"{a.cmd}: {e}\n{NEEDS}")
+    except Exception as e:
+        import duckdb
+
+        if isinstance(e, duckdb.IOException):   # no results store yet
+            raise SystemExit(f"{a.cmd}: {e}\n{NEEDS}")
+        raise
+
+
+NEEDS = "Something this command needs is not on this machine. See 'Running it' in PROJECT.md."
+
+
+def run_command(a):
     cfg = config.load(a.config)
     {"audit": cmd_audit, "views": cmd_views, "split": cmd_split, "run": cmd_run, "run-local": cmd_run_local,
      "local-check": cmd_local_check, "prior": cmd_prior, "serve-env": cmd_serve_env, "score": cmd_score,

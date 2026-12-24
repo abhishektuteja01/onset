@@ -4,10 +4,11 @@ import hashlib
 import io
 import json
 import zipfile
+from types import SimpleNamespace
 
 import pytest
 
-from onset import config
+from onset import cli, config
 from onset.env import cases
 from onset.env.fake import build_fake
 from onset.env.views import view_dir
@@ -70,3 +71,13 @@ def test_download_rejects_a_changed_file(tmp_path, shared):
 
     path.write_bytes(good)
     assert (cases.fetch(c, case_id, listed) / "metrics.csv").exists()
+
+
+def test_pack_cases_empty(tmp_path, cfg, monkeypatch):
+    # No views here (drive unplugged, fresh clone): the published fingerprints must survive.
+    (tmp_path / "cases.json").write_text('{"re2-ob-0001": {"sha256": "x", "bytes": 1}}')
+    monkeypatch.setattr(config, "CONFIGS", tmp_path)
+    c = {**cfg, "paths": {**cfg["paths"], "views": tmp_path / "none"}}
+    with pytest.raises(SystemExit):
+        cli.cmd_pack_cases(c, SimpleNamespace(out=tmp_path / "zips"))
+    assert "re2-ob-0001" in (tmp_path / "cases.json").read_text()

@@ -72,7 +72,11 @@ def fetch(cfg, case_id, listed):
             if odd := set(z.namelist()) - DATA - {"task.json", CREDIT}:   # also any path out of the folder
                 raise ValueError(f"unexpected files in {case_id}: {sorted(odd)}")
             z.extractall(tmp)
-        os.replace(tmp, final)
+        try:
+            os.replace(tmp, final)
+        except OSError:   # another chat's server finished the same download first
+            if not (final / "task.json").exists():
+                raise
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return final

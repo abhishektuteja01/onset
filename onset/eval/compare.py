@@ -69,5 +69,6 @@ def app_pick(cfg, df, cost_col):
     c, t, cm = cfg["compare"], table(cfg, df), case_means(df)
     top = t["ac1"].idxmax()
     ok = [m for m in t.index if m == top or paired(cm, top, m, "ac1", c["n_boot"], c["seed"])["hi"] >= 0]
-    cost = t[cost_col].fillna(t["usd"]) if "usd" in t else t[cost_col]
+    costs = [t[c] for c in (cost_col, "usd") if c in t]   # no GPU column when only Claude ran, no usd when only local models did
+    cost = costs[0].fillna(costs[-1])
     return top, ok, cost[ok].idxmin()

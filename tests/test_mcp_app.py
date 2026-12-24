@@ -83,3 +83,13 @@ def test_mcp_demo_works_without_data(tmp_path, empty):
     out = anyio.run(main)["evidence_check"]
     assert out["status"].startswith("supported") and out["evidence"][0].startswith("cartservice_cpu")
     assert not empty["paths"]["views"].exists()
+
+
+@pytest.mark.parametrize("pivot", ["alert", "", "nan", "1e999", [1], {}])
+def test_bad_pivot(tmp_path, empty, pivot):
+    # A model's bad argument is its own mistake: it gets an error back and goes on. Raising would lose the whole run.
+    s = Session(empty, tmp_path / "demo")
+    s.call("open_case", {"case_id": "fake-1"})
+    assert "pivot must be inside" in s.call("rank_anomalies", {"modality": "metrics", "pivot": pivot})["error"]
+    assert s.toolkit.calls[-1]["ok"] is False
+    assert "error" not in s.call("get_metric", {"name": "cartservice_cpu"})
