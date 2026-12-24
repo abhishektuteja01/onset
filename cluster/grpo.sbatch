@@ -25,7 +25,7 @@ trap 'rm -rf $WORK' EXIT TERM
 mkdir -p $WORK "$OUT" && rsync -a --exclude .venv --exclude ckpt --exclude runs --exclude views "$ONSET/" $WORK/ && cd $WORK || exit 1
 # train views on node-local disk (the toolkit reads big CSVs at every reset); checkpoints and adapter stay on /scratch
 mkdir -p views runs/grpo && rsync -a "$ONSET/views/train" views/ && ln -s "$ONSET/ckpt" ckpt \
-  && cp "$ONSET/runs/grpo/reward_table.json" "$ONSET/runs/grpo/pairs.json" runs/grpo/ || { echo "MISSING_INPUTS"; exit 1; }
+  && cp "$ONSET/runs/grpo/reward_table.json" runs/grpo/ || { echo "MISSING_INPUTS"; exit 1; }
 $UV sync -q --frozen --group grpo || { echo "SYNC_FAILED"; exit 1; }
 # torchaudio comes in with vLLM but the text-only run never uses it; if its compiled ops do not load, transformers crashes on import
 $UV run --no-sync python -c "import torchaudio" 2>/dev/null || { echo "torchaudio does not load: removing it"; $UV pip uninstall -q torchaudio; }

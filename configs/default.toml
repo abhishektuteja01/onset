@@ -132,7 +132,7 @@ sampling = { temperature = 0.7, top_p = 0.8, top_k = 20, presence_penalty = 1.5 
 [[local.models]]
 name = "qwen35-9b-grpo"                # step 12: the SFT adapter after GRPO (D-018); eval sampling unchanged
 hf = "Qwen/Qwen3.5-9B"
-lora = "ckpt/grpo/adapter"
+lora = "abhishektuteja/onset-9b"       # on Hugging Face; the same file as the cluster's ckpt/grpo/adapter
 serve_args = "--language-model-only --gdn-prefill-backend triton"
 tool_parser = "qwen3_coder"
 reasoning_parser = "qwen3"
@@ -195,7 +195,7 @@ warmup_ratio = 0.05          # passed as warmup_steps: transformers 5 reads a fl
 adapter = "ckpt/sft-lora/adapter"   # relative to the repo copy; its rows.csv names the held-out val cases
 seeds = [8, 9, 10, 11, 12, 13, 14, 15]  # train view variants rollouts draw from (seed 8 is also the probe's)
 modes = ["oncall", "widedelay"]
-pairs = "runs/grpo/pairs.json"   # train only on (case, mode) pairs whose probe runs earned different rewards (45 of 114)
+pairs = "configs/grpo_pairs.json"   # train only on (case, mode) pairs whose probe runs earned different rewards (45 of 114, one of them held out)
 num_generations = 8
 prompts_per_step = 8
 lr = 5e-6

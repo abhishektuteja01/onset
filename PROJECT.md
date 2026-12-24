@@ -5,7 +5,7 @@ How Onset works, what it scored, and how to run it. The [README](README.md) is t
 ## Status and next step
 
 - **Done:** steps 1 to 15. The trained model, the on-call app, tracing, the CI gate and the installable MCP server all work.
-- **Next:** finish step 16: the LinkedIn post and a pull request to RCAEval. The write-up is in `docs/writeup.md`. The repo is public, the `cases-v1` release is up, and `main` requires both checks.
+- **Next:** finish step 16: the LinkedIn post and a pull request to RCAEval. The write-up is in `docs/writeup.md`. The repo is public, the `cases-v1` release is up, the trained model is on Hugging Face, and `main` requires both checks.
 - **Open issues:**
   - `onset views --modes widedelay` alone overwrites `oncall-<ds>.alerts.csv` with only the wide-delay column. Build it together with on-call.
   - The weak spots under [Known limits](#known-limits). Fixing any of the first four changes the tools, views or scoring, so every baseline would re-run.
@@ -93,7 +93,7 @@ Seeing the service in a ranked list does not count. The check agreed with a blin
 ### Training
 
 1. **Learning from examples (SFT).** Haiku and Opus investigated the train cases. Runs that were correct and backed became 411 training transcripts for a LoRA adapter. 34 minutes on one H200.
-2. **Learning from rewards (GRPO).** The model tries each case 8 times and is pushed toward its better attempts. The right service earns 1.0, the top three 0.3, the right fault type 0.2 more. An answer with no evidence earns nothing. 200 steps, 13.4 H200-hours.
+2. **Learning from rewards (GRPO).** The model practises on the 32 train cases where its attempts scored differently, 8 tries at a time, and is pushed toward the better ones. The right service earns 1.0, the top three 0.3, the right fault type 0.2 more. An answer with no evidence earns nothing. 200 steps, 13.4 H200-hours.
 
 ### The app
 
@@ -125,14 +125,14 @@ A second job, `install-smoke`, installs the package the way a stranger would and
 | Model | Right service | OB / SS / TT | Wide delay | Oracle | Correct and backed | Cost per run |
 |---|---|---|---|---|---|---|
 | Opus 5.5 | 0.92 [0.87, 0.95] | 0.94 / 0.97 / 0.89 | 0.83 | 0.99 | 0.91 | $0.145 |
-| Haiku 5.5 | 0.90 [0.85, 0.94] | 0.93 / 0.91 / 0.89 | 0.83 | 0.97 | 0.90 | $0.007 |
+| Haiku 5.5 | 0.89 [0.85, 0.94] | 0.93 / 0.89 / 0.89 | 0.83 | 0.97 | 0.89 | $0.007 |
 | **Onset 9B (SFT + GRPO)** | **0.89 [0.85, 0.93]** | 0.92 / 0.92 / 0.88 | 0.80 | 0.95 | 0.89 | $0.0015 |
 | 9B after SFT only | 0.85 [0.81, 0.90] | 0.92 / 0.87 / 0.83 | 0.69 | 0.95 | 0.85 | $0.004 |
 | Sonnet 5.5 | 0.83 [0.77, 0.89] | 0.89 / 0.86 / 0.80 | 0.65 | 0.94 | 0.72 | $0.049 |
-| 9B before training | 0.77 [0.70, 0.83] | 0.80 / 0.81 / 0.74 | 0.58 | 0.89 | 0.77 | $0.008 |
+| 9B before training | 0.77 [0.70, 0.83] | 0.80 / 0.81 / 0.74 | 0.57 | 0.89 | 0.77 | $0.008 |
 | gpt-oss-120b | 0.76 [0.70, 0.83] | – | – | – | 0.71 | $0.005 |
 | Qwen3.5-35B-A3B | 0.76 [0.69, 0.82] | – | – | – | 0.76 | $0.007 |
-| BARO (1 run) | 0.32 [0.24, 0.39] | 0.29 / 0.28 / 0.34 | 0.25 | 0.61 | – | – |
+| BARO (1 run) | 0.30 [0.22, 0.37] | 0.29 / 0.17 / 0.34 | 0.23 | 0.43 | – | – |
 | Prior (1 run) | 0.08 [0.04, 0.13] | 0.21 / 0.14 / 0.02 | – | – | – | – |
 
 Claude's cost is the API price of the same tokens; the runs used a subscription. Local cost is GPU time at $3.50 an H200-hour with 4 runs at once, without start-up time. At $7 an hour it doubles.
@@ -144,20 +144,20 @@ Paired gaps on the same cases:
 | Trained 9B vs before training, all 147 cases | +0.13 [+0.08, +0.18] | **passes** the bar: the two models' ranges do not overlap |
 | Trained 9B vs before training, Train Ticket only (90) | +0.13 [+0.07, +0.20] | **misses** the bar: the ranges touch at 0.822 |
 | GRPO vs SFT only | +0.04 [+0.01, +0.07] | |
-| Trained 9B vs Haiku | −0.005 [−0.04, +0.03] | no clear gap |
+| Trained 9B vs Haiku | 0.00 [−0.03, +0.03] | no clear gap |
 | Trained 9B vs Opus | −0.02 [−0.06, +0.01] | no clear gap |
-| Trained 9B vs before training, wide delay | +0.22 [+0.16, +0.29] | |
+| Trained 9B vs before training, wide delay | +0.23 [+0.16, +0.29] | |
 
 - **The skill carries over.** The gain on Train Ticket, which it never trained on, is the same size as the gain overall.
-- **Late alerts improved most:** 0.58 before training, 0.80 after.
+- **Late alerts improved most:** 0.57 before training, 0.80 after.
 - **The fault type is harder than the service.** The trained 9B gets both right in 59% of runs, Opus in 60%.
 
 ### What moved the scores
 
 | Change | Measured on | Result |
 |---|---|---|
-| Hiding the fault start (first tools) | 147 test cases, 1 run | Opus −0.14, Haiku −0.22, Sonnet −0.29, BARO −0.30 |
-| Better anomaly ranking and trace summary | 57 dev cases, 3 runs | Opus 0.88 → 0.96, Haiku 0.65 → 0.91, Sonnet 0.47 → 0.84, base 9B 0.50 → 0.80 |
+| Hiding the fault start (first tools) | 147 test cases, 1 run | Opus −0.14, Haiku −0.22, Sonnet −0.29, BARO −0.14 |
+| Better anomaly ranking and trace summary | 57 dev cases, 3 runs | Opus 0.88 → 0.96, Haiku 0.65 → 0.91, Sonnet 0.47 → 0.84, base 9B 0.48 → 0.80 |
 | "Check your top suspect's own data" in the prompt | 57 dev cases, 3 runs | Sonnet's backed share of correct answers 31% → 80%; no clear change in accuracy for any model |
 | SFT | 57 dev cases, 3 runs | 0.78 → 0.88, and 25 → 9 tool calls (median) |
 | GRPO | 57 dev cases, 3 runs | 0.88 → 0.94, every correct answer backed |
@@ -182,7 +182,9 @@ All five test cases that Opus and Haiku missed in every run were checked by hand
 
 ## Running it
 
-To try it in Claude, the [README](README.md#try-it-in-claude) has one command. The steps below rebuild the full experiment. They need [uv](https://docs.astral.sh/uv/), the RCAEval data (8 GB for OB alone) and, for the local models, a GPU.
+To try it in Claude, the [README](README.md#try-it-in-claude) has one command. The steps below rebuild the full experiment. They need [uv](https://docs.astral.sh/uv/), the RCAEval data (about 4 GB to download, 35 GB on disk), a logged-in [Claude Code](https://claude.com/claude-code) and, for the local models, a GPU. The three-run Claude test below uses about $88 of tokens at API prices.
+
+To run only the trained model, follow the [README](README.md#run-the-trained-model). Its weights are on [Hugging Face](https://huggingface.co/abhishektuteja/onset-9b).
 
 Get the data, once per system (`re2-ob`, `re2-ss`, `re2-tt`):
 
@@ -199,15 +201,16 @@ uv run onset audit --split test --modes oracle oncall widedelay
 uv run onset run --split test --modes oncall --runs 3 --limit 1   # smoke test: 1 case per system
 uv run onset run --split test --modes oncall --runs 3
 uv run onset score
-uv run onset compare --plan configs/compare_test.toml
 ```
 
-Local models run on a Slurm GPU node. The job installs vLLM, serves the model and runs the cases. `cluster/sync.sh` reads the login details from `cluster/local.env` and copies code only, so copy `views/` over yourself. Never copy `agent_tasks/`, which holds the answers.
+Local models run on a Slurm GPU node. The job installs vLLM, serves the model and runs the cases. `cluster/sync.sh` reads the login details from `cluster/local.env` and copies code and training files, so copy `views/` over yourself. Never copy `agent_tasks/`, which holds the answers.
 
 ```bash
 cluster/sync.sh push
 sbatch cluster/run_local.sbatch qwen35-9b --split test --modes oncall --runs 3   # on the cluster
 cluster/sync.sh pull test
+uv run onset score
+uv run onset compare --plan configs/compare_test.toml   # skips models that have no runs
 ```
 
 Finished runs are skipped, so any command can be run again after a stop. `uv run onset --help` lists every command. Training runs from `cluster/train_sft.sbatch` and `cluster/grpo.sbatch`; each file starts with its instructions. Settings are in `configs/default.toml`.
@@ -262,7 +265,7 @@ Onset is not the first in this area. The closest work:
 | Buljić (arXiv 2609.27069) | A model with no data scores well when only 5 services ever fail | Reports that prior and tests on a held-out system |
 | OpenRCA 2.0, Cloud-OpsBench | Check whether answers are supported by evidence | Uses the check in the training reward too |
 | ThinkFL, arXiv 2611.02416 | Train small models for root-cause analysis | Hides the fault start in training and testing |
-| OmniSRE, Resolve AI SRE-1 | Train 27B models with RL for this work | A smaller model with public code |
+| [Resolve AI SRE-1](https://resolve.ai/labs) | Trains a 27B model with RL for this work, sold as a product | A smaller model, with public code and weights |
 
 ## Words used here
 

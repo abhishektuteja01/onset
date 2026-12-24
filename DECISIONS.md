@@ -48,7 +48,7 @@ Edit an entry when the decision changes and delete it when it no longer applies.
 
 ## D-008: The small model is Qwen3.5-9B, thinking off, with LoRA (2026-12-20)
 - **Decision:** picked on dev cases only, from four candidates served the same way.
-- **Why:** on 57 cases x 3 runs it did not clearly beat Qwen3-4B at naming the service first (0.50 vs 0.43), but it was clearly ahead in the top three (0.73 vs 0.50) and backed every correct answer (100% vs 81%). GRPO can only learn from answers the model sometimes reaches. Thinking gave no clear gain for up to 1.9x the time.
+- **Why:** on 57 cases x 3 runs it did not clearly beat Qwen3-4B at naming the service first (0.48 vs 0.43), but it was clearly ahead in the top three (0.73 vs 0.50) and backed every correct answer (100% vs 81%). GRPO can only learn from answers the model sometimes reaches. Thinking gave no clear gain for up to 1.9x the time.
 - **Instead of:** Qwen3-4B (about 6x cheaper per run), Qwen3.5-4B and Gemma 4 E4B (both weaker).
 
 ## D-009: Train with examples first, then with rewards that need evidence (2026-12-21)
@@ -79,7 +79,7 @@ Edit an entry when the decision changes and delete it when it no longer applies.
 
 ## D-014: The ranking tool scores each metric against its own normal range (2026-12-18)
 - **Decision:** `rank_anomalies` scores a metric as its move after the pivot, divided by how much it moved in normal times. Normal time ends 180 s before the pivot. It also lists each service's best metric. `trace_summary` uses the larger of the p50 and p90 change. BARO keeps its own scoring.
-- **Why:** nearly flat metrics that burst now and then used to top the list and bury slow faults. With the fault's metric in the top 5, Opus and Haiku scored 0.97; without it, 0.58 and 0.21. Settings were picked on train and confirmed on dev.
+- **Why:** nearly flat metrics that burst now and then used to top the list and bury slow faults. With the fault's metric in the top 5, Opus and Haiku scored 0.97; when the list left it out, 0.58 and 0.21. Settings were picked on train and confirmed on dev.
 - **Instead of:** flags beside the old scores, a warning in the prompt (Sonnet ignored one), or a per-case baseline (needs the fault start).
 
 ## D-015: The prompt asks for a check of the top suspect before submitting (2026-12-18)
@@ -98,8 +98,8 @@ Edit an entry when the decision changes and delete it when it no longer applies.
 - **Instead of:** TRL's SFT trainer (its masking needs template tags Qwen3.5 lacks), or training on every token.
 
 ## D-018: GRPO uses the scored tools, on cases where the model's attempts disagree (2026-12-21)
-- **Decision:** continue the SFT adapter with TRL and vLLM on one H200. Reward: 1.0 for the right service first, 0.3 in the top three, +0.2 for the right fault type, zero without evidence, −0.01 per call over 15. Train only on the 45 of 114 (case, view) pairs whose 8 trial runs earned different rewards. An attempt ends at the accepted submit. No KL term. The final adapter is used, because the validation reward reached its ceiling too early to pick one.
-- **Why:** GRPO learns only from attempts that differ, and 69 pairs were already constant.
+- **Decision:** continue the SFT adapter with TRL and vLLM on one H200. Reward: 1.0 for the right service first, 0.3 in the top three, +0.2 for the right fault type, zero without evidence, −0.01 per call over 15. Train only on (case, view) pairs whose 8 trial runs earned different rewards before the call cost: 45 of 114, less one held out for validation (`configs/grpo_pairs.json`). An attempt ends at the accepted submit. No KL term. The final adapter is used, because the validation reward reached its ceiling too early to pick one.
+- **Why:** GRPO learns only from attempts that differ, and the other 69 pairs were constant apart from the call cost.
 - **Lesson:** a presence penalty in vLLM's sampling, combined with TRL's default whole-sequence correction, shrank the gradient about 150x. Dropping the penalty and correcting per token fixed it.
 - **Instead of:** all 114 pairs, two GPUs, or a KL term.
 
@@ -133,5 +133,5 @@ Edit an entry when the decision changes and delete it when it no longer applies.
 
 ## D-024: One command installs the MCP server, and real cases download one at a time (2026-12-23)
 - **Decision:** `uvx` installs Onset from GitHub. The 57 dev cases are zips on a GitHub release, each downloaded when first opened and kept only if it matches the SHA-256 in `configs/cases.json`. `onset pack-cases` accepts dev cases only and stops on any file or field it does not know.
-- **Why:** a clone plus an 8 GB download keeps people from trying it.
+- **Why:** a clone plus gigabytes of data keeps people from trying it.
 - **Instead of:** data in the repo (slow clones), Hugging Face (a second place to maintain), or a hosted server (cost and security).

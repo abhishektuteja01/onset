@@ -8,7 +8,7 @@ I trained a 9B open model to do this from the alert and the system's own data. I
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/cost-dark.svg">
-  <img src="docs/cost-light.svg" alt="Right service: Claude Opus 5.5 92%, Claude Haiku 5.5 90%, Claude Sonnet 5.5 83%, Onset 9B (trained) 89%, Same 9B before training 77%. The trained 9B is also the cheapest.">
+  <img src="docs/cost-light.svg" alt="Right service: Claude Opus 5.5 92%, Claude Haiku 5.5 89%, Claude Sonnet 5.5 83%, Onset 9B (trained) 89%, Same 9B before training 77%. The trained 9B is also the cheapest.">
 </picture>
 
 <sub>147 test incidents, 3 runs each, none used in training. The 9B's cost is estimated from GPU time at $3.50 an hour.</sub>
@@ -39,7 +39,7 @@ The model reads metrics, logs and traces through tools. It learned first from go
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/training-dark.svg">
-  <img src="docs/training-light.svg" alt="The 9B before training, after examples, after rewards, then Claude Opus. Normal alert: 77%, 85%, 89%, 92%. Late alert: 58%, 69%, 80%, 83%.">
+  <img src="docs/training-light.svg" alt="The 9B before training, after examples, after rewards, then Claude Opus. Normal alert: 77%, 85%, 89%, 92%. Late alert: 57%, 69%, 80%, 83%.">
 </picture>
 
 <details>
@@ -51,6 +51,8 @@ The model reads metrics, logs and traces through tools. It learned first from go
 <br>
 
 ## Try it in Claude
+
+Here Claude does the investigating, with Onset's tools. To run my trained model instead, see [below](#run-the-trained-model).
 
 You need [uv](https://docs.astral.sh/uv/) and git.
 
@@ -82,6 +84,34 @@ For Claude Desktop, run the command above, quit the app, add this to `claude_des
 ```
 
 </details>
+
+<br>
+
+## Run the trained model
+
+The weights are on Hugging Face: [abhishektuteja/onset-9b](https://huggingface.co/abhishektuteja/onset-9b). You need Linux and an NVIDIA GPU with 32 GB of memory or more. It peaked at about 24 GB in my test, so a 24 GB card is borderline.
+
+Start the model:
+
+```bash
+uv venv --python 3.12 vllm-env
+uv pip install --python vllm-env/bin/python --torch-backend=cu129 \
+  https://github.com/vllm-project/vllm/releases/download/v0.32.0/vllm-0.32.0+cu129-cp38-abi3-manylinux_2_28_x86_64.whl
+source vllm-env/bin/activate
+vllm serve Qwen/Qwen3.5-9B --enable-lora --max-lora-rank 16 \
+  --lora-modules qwen35-9b-grpo=abhishektuteja/onset-9b \
+  --max-model-len 65536 --max-num-seqs 8 --language-model-only --gdn-prefill-backend triton \
+  --enable-auto-tool-choice --tool-call-parser qwen3_coder --reasoning-parser qwen3
+```
+
+When it says it is ready, open a second terminal:
+
+```bash
+git clone https://github.com/abhishektuteja01/onset && cd onset
+uv sync
+uv run onset app --case fake-1        # a made-up incident
+uv run onset app --case re2-ob-0001   # a real one, downloaded once
+```
 
 <br>
 

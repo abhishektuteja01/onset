@@ -20,18 +20,18 @@ With my first set of tools, hiding the start cost every agent accuracy. Opus dro
 
 Before training anything, I went through 256 failed runs on a separate set of development incidents and sorted them by what the agent had seen. One tool stood out, the one that ranks which metrics changed most.
 
-Some metrics, such as Redis disk activity, sit almost flat and burst now and then. The tool gave those bursts huge scores, so they filled the top of the list and pushed the real fault down. When the real fault was in the top five, Haiku was right 97% of the time. When it wasn't, Haiku was right 21% of the time.
+Some metrics, such as Redis disk activity, sit almost flat and burst now and then. The tool gave those bursts huge scores, so they filled the top of the list and pushed the real fault down. When the real fault was in the top five, Haiku was right 97% of the time. When the list left it out completely, Haiku was right 21% of the time.
 
 I changed the tool to compare each metric with its own normal swings, and made the trace summary catch slowdowns it had missed. I also added a step to the prompt that tells the agent to check its top suspect's own data before answering. Then I ran the same 147 test incidents again, 3 runs each:
 
 | Model | Old tools and prompt | New tools and prompt |
 |---|---|---|
 | Claude Opus 5.5 | 83% | 92% |
-| Claude Haiku 5.5 | 72% | 90% |
+| Claude Haiku 5.5 | 72% | 89% |
 | Claude Sonnet 5.5 | 45% | 83% |
-| Qwen3.5-9B, untrained | 49% | 77% |
+| Qwen3.5-9B, untrained | 48% | 77% |
 
-The untrained 9B gained 28 points from this. Training later added 13.
+The untrained 9B gained 29 points from this. Training later added 13.
 
 ## Training the 9B
 
@@ -39,18 +39,18 @@ Training had two stages, both on incidents kept apart from the test.
 
 **Learning from examples.** Claude Haiku and Opus investigated the training incidents. I kept a run only if it named the right service and had looked at that service's own data first. The 9B learned from 411 of those runs, which took 34 minutes on one H200 GPU.
 
-**Practicing with rewards.** The model then tried each incident 8 times and was pushed toward its better attempts, a method called GRPO. A right answer earned nothing unless the model had looked at the evidence, so lucky guesses didn't pay. This took 13.4 GPU-hours.
+**Practicing with rewards.** The model then practiced on the 32 training incidents where its attempts scored differently. It tried each one 8 times at a go and was pushed toward the better attempts, a method called GRPO. A right answer earned nothing unless the model had looked at the evidence, so lucky guesses didn't pay. This took 13.4 GPU-hours.
 
 The first GRPO test run barely learned. One sampling setting made the trainer misjudge how likely the model's own words were, and that shrank the learning signal about 150 times. No error appeared. I found it by reading the training numbers from a short test run before starting the long one.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="training-dark.svg">
-  <img src="training-light.svg" alt="How often the 9B named the right service. Normal alert: 77% before training, 85% after examples, 89% after rewards, against 92% for Claude Opus. Late alert: 58%, 69% and 80%, against 83% for Opus.">
+  <img src="training-light.svg" alt="How often the 9B named the right service. Normal alert: 77% before training, 85% after examples, 89% after rewards, against 92% for Claude Opus. Late alert: 57%, 69% and 80%, against 83% for Opus.">
 </picture>
 
 <sub>147 test incidents, 3 runs each.</sub>
 
-The biggest gain came when the alert was late, 1 to 8 minutes after the fault. There the model has to work out for itself when things went wrong. It went from 58% to 80%.
+The biggest gain came when the alert was late, 1 to 8 minutes after the fault. There the model has to work out for itself when things went wrong. It went from 57% to 80%.
 
 ## Where it falls short
 
@@ -66,6 +66,8 @@ The gap to Opus is about 2 points, and the margin of error runs from 6 points be
 
 The model runs in an app that investigates three times, checks the evidence, writes an incident note and waits for a person to approve it.
 
-You can also try the investigation tools in Claude with one command. The [README](../README.md#try-it-in-claude) has it, and [PROJECT.md](../PROJECT.md) has the full results and how to run them.
+The trained model is on [Hugging Face](https://huggingface.co/abhishektuteja/onset-9b), and the [README](../README.md#run-the-trained-model) shows how to run it.
+
+No GPU? You can try the investigation tools in Claude with one command. There, Claude does the investigating instead of my model. The [README](../README.md#try-it-in-claude) has it, and [PROJECT.md](../PROJECT.md) has the full results and how to run them.
 
 <sub>Incidents from [RCAEval](https://doi.org/10.5281/zenodo.14590730) by Luan Pham, CC BY 4.0, changed by Onset. The 9B's cost assumes $3.50 per GPU-hour with 4 runs at once and leaves out start-up time.</sub>
