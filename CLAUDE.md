@@ -50,7 +50,7 @@ Start every session by reading "Status and next step" at the top of `PROJECT.md`
 ## Commands
 
 ```bash
-uv sync                                                          # after cloning third_party/RCAEval (PROJECT.md §10)
+uv sync                                                          # RCAEval comes from GitHub, pinned in pyproject.toml
 uv run onset audit                  # leak audit: blind export + built views (exits 1 on a view leak)
 uv run onset views                  # build oracle + on-call views (settings in configs/default.toml)
 uv run onset split                  # write the train/dev/test split once; afterwards checks it is unchanged
@@ -74,6 +74,7 @@ uv run onset app-calibrate          # app confidence: dev accuracy per (agreemen
 uv run onset app --case views/dev/oncall-re2-ob/cases/re2-ob-0001   # page -> note; --model haiku, --yes, --thread
 uv run onset trace-send <thread>    # send a saved app trace to Langfuse (e.g. after `sync.sh pull app`); keys in .env.tracing
 uv run onset mcp                    # installable MCP server (README): the chat opens demo and dev cases; records in runs/mcp/, never scored
+uv run onset pack-cases             # dev on-call cases -> runs/case_zips/ for a GitHub release, fingerprints -> configs/cases.json
 uv run onset gate                   # CI gate: leaks, replay grades, exam; --update (scoring changed), --pack (baselines re-run)
 uv run pytest                       # tests; data-dependent ones skip without views/ and runs/
 ```

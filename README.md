@@ -39,8 +39,6 @@ Python, uv · RCAEval · MCP · Claude Code (`claude -p`) · vLLM · Qwen3-4B ·
 ## Run it
 
 ```bash
-git clone https://github.com/phamquiluan/RCAEval third_party/RCAEval
-git -C third_party/RCAEval checkout 3c3e25f
 uv sync
 uv run rcaeval-agent export --dataset re2-ob --out agent_tasks
 uv run onset views
@@ -51,21 +49,23 @@ uv run onset score
 
 ## Use it in Claude Code or Claude Desktop
 
-Works without any download: four small demo incidents are built in. Your own dev views show up too once they are built.
-You need the RCAEval clone and `uv sync` from above, then, from the repo folder:
+You need [uv](https://docs.astral.sh/uv/) and git; no clone. The first command installs it (a minute or so), the second adds it to Claude Code:
 
 ```bash
-claude mcp add --scope user onset -- "$(which uv)" run --directory "$PWD" onset mcp
+uvx --python 3.12 --from git+https://github.com/abhishektuteja01/onset onset --help
+claude mcp add --scope user onset -- uvx --python 3.12 --from git+https://github.com/abhishektuteja01/onset onset mcp
 ```
 
-For Claude Desktop, quit the app, add this to `claude_desktop_config.json` with your own full paths (keep what is already there), then open it again. On a Mac the file is in `~/Library/Application Support/Claude/`, on Windows in `%APPDATA%\Claude\`:
+For Claude Desktop, run the first command, quit the app, add this to `claude_desktop_config.json` (keep what is already there), then open it again. On a Mac the file is in `~/Library/Application Support/Claude/`, on Windows in `%APPDATA%\Claude\`. Use the full path that `which uvx` prints:
 
 ```json
 {"mcpServers": {"onset": {
-  "command": "/full/path/to/uv",
-  "args": ["run", "--directory", "/full/path/to/onset", "onset", "mcp"]
+  "command": "/full/path/to/uvx",
+  "args": ["--python", "3.12", "--from", "git+https://github.com/abhishektuteja01/onset", "onset", "mcp"]
 }}}
 ```
+
+Four small demo incidents are built in. 57 real ones (RCAEval, the dev split) are downloaded when first opened, 1 to 6 MB each, into `~/.onset`. It works on these saved incidents only, not on your own live system.
 
 Then ask: "Investigate fake-1 with onset." The Claude model in your chat does the thinking. After it submits, the server says whether the evidence it looked at backs its pick; it cannot say whether the pick is right. This is a demo: the results on this page come from a locked-down setup, not from normal chats.
 
@@ -74,4 +74,4 @@ Then ask: "Investigate fake-1 with onset." The Claude model in your chat does th
 - [PROJECT.md](PROJECT.md): how it works, full results, build plan, related work
 - [DECISIONS.md](DECISIONS.md): the main design choices and why
 
-Built on [RCAEval](https://github.com/phamquiluan/RCAEval) (MIT).
+Built on [RCAEval](https://github.com/phamquiluan/RCAEval) (code MIT). The incidents are from its dataset by Luan Pham ([Zenodo](https://doi.org/10.5281/zenodo.14590730), CC BY 4.0), changed by Onset: cut to a window around an alert, with the fault start removed.

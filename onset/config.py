@@ -1,17 +1,23 @@
 """Load settings from a TOML file in configs/."""
 
+import os
 import tomllib
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-DEFAULT = ROOT / "configs" / "default.toml"
+# In the repo, settings, data and runs sit under the repo root. Installed as a package (uvx, D-024), the settings are
+# inside it and everything written goes to ~/.onset (or $ONSET_HOME).
+_PKG = Path(__file__).resolve().parent
+_IN_REPO = (_PKG.parent / "configs" / "default.toml").exists()
+ROOT = _PKG.parent if _IN_REPO else Path(os.environ.get("ONSET_HOME") or Path.home() / ".onset")
+CONFIGS = (_PKG.parent if _IN_REPO else _PKG) / "configs"
+DEFAULT = CONFIGS / "default.toml"
 
 
 def load(path=None):
     """Settings as a nested dict. Paths under [paths] become absolute Path objects."""
     path = Path(path or DEFAULT)
     cfg = tomllib.loads(path.read_text())
-    cfg["paths"] = {k: (ROOT / v).resolve() for k, v in cfg["paths"].items()}
+    cfg["paths"] = {k: ((CONFIGS.parent if v.startswith("configs/") else ROOT) / v).resolve() for k, v in cfg["paths"].items()}
     cfg["source"] = path.resolve()
     return cfg
 

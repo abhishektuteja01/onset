@@ -1,7 +1,8 @@
 """The installable MCP server (`onset mcp`, D-022): the investigation tools in Claude Code or Claude Desktop.
 
 Unlike mcp_server.py (one case per process, used by every eval run), the chat picks the case: list_cases, open_case,
-then the same tools. Only the fake demo incidents and the dev split's on-call views can be opened. After submit it
+then the same tools. Only the fake demo incidents and the dev split's on-call views can be opened; a view
+that is not on this machine is downloaded (onset/env/cases.py). After submit it
 says whether the run's own tool results back the pick (evidence check v1), never whether the pick is right.
 A demo, not an eval: a normal chat has other tools, so its runs go to runs/mcp/ and are never scored.
 """
@@ -22,6 +23,7 @@ from mcp.server.stdio import stdio_server
 from onset import config
 from onset.agents.prompts import SYSTEM, case_prompt
 from onset.app import evidence, top_service
+from onset.env.cases import fetch, manifest
 from onset.env.fake import build_fake
 from onset.env.views import view_dir
 from onset.eval.evidence import check
@@ -29,7 +31,7 @@ from onset.tools.mcp_server import record_call
 from onset.tools.toolkit import TOOLS, OnCallToolkit
 
 CASE_TOOLS = [
-    {"name": "list_cases", "description": "The incidents you can open: small demo ones, and the real dev cases if their data is here.",
+    {"name": "list_cases", "description": "The incidents you can open: small demo ones, and real ones (some are downloaded when first opened).",
      "parameters": {"type": "object", "properties": {}}},
     {"name": "open_case", "description": "Open one incident by id. Returns the page and how to investigate. "
                                          "The other tools then work on this case until another is opened.",
@@ -43,6 +45,8 @@ class Session:
     def __init__(self, cfg, demo_root):
         self.cfg, self.toolkit, self.records, self.folder = cfg, None, [], None
         self.demo = {d.name: d for d in sorted((view_dir(build_fake(cfg, Path(demo_root)), "oncall") / "cases").iterdir())}
+        dev = {i for ids in config.load_split(cfg)["dev"].values() for i in ids}
+        self.listed = {i: v for i, v in manifest().items() if i in dev}
         self.lock = threading.Lock()   # a toolkit holds one pivot at a time, so parallel calls take turns
 
     def cases(self):
@@ -56,8 +60,8 @@ class Session:
     def call(self, name, args):
         with self.lock:
             if name == "list_cases":
-                dev = [i for i in self.cases() if i not in self.demo]
-                return {"demo": list(self.demo), "dev": dev or "none: the case data is not on this machine or its drive is not plugged in"}
+                here = [i for i in self.cases() if i not in self.demo]
+                return {"demo": list(self.demo), "real": here, "real_to_download": sorted(self.listed.keys() - set(here))}
             if name == "open_case":
                 return self.open(args.get("case_id"))
             if self.toolkit is None:
@@ -71,6 +75,11 @@ class Session:
 
     def open(self, case_id):
         case_dir = self.cases().get(case_id)
+        if case_dir is None and case_id in self.listed:
+            try:
+                case_dir = fetch(self.cfg, case_id, self.listed)
+            except (OSError, ValueError) as e:   # no network, not published, or not the file we packed
+                return {"error": f"could not download {case_id}: {e}. The demo cases need no download."}
         if case_dir is None:
             return {"error": f"no such case: {case_id}. Call list_cases for the ids."}
         toolkit = OnCallToolkit(case_dir)

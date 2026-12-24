@@ -291,6 +291,15 @@ def cmd_sft_train(cfg, a):
     train(cfg, a.out or cfg["paths"]["sft"] / "lora", a.max_steps)
 
 
+def cmd_pack_cases(cfg, a):
+    from onset.env.cases import pack
+
+    listed = pack(cfg, Path(a.out))
+    (config.CONFIGS / "cases.json").write_text(json.dumps(listed, indent=1) + "\n")
+    print(f"{len(listed)} dev on-call cases, {sum(x['bytes'] for x in listed.values()) / 1e6:.0f} MB -> {a.out}; "
+          "fingerprints -> configs/cases.json")
+
+
 def cmd_mcp(cfg, a):
     from onset.tools.mcp_app import serve
 
@@ -465,6 +474,8 @@ def main(argv=None):
     ga = sub.add_parser("gate", help="CI gate: leak audit on fake incidents, re-grade saved runs, unchanged exam (exits 1)")
     ga.add_argument("--update", action="store_true", help="accept the current grades and exam as the expected ones")
     ga.add_argument("--pack", action="store_true", help="save the [gate] model's dev runs again, then --update (laptop)")
+    pc = sub.add_parser("pack-cases", help="zip the dev on-call cases for a GitHub release (laptop; audit them first)")
+    pc.add_argument("--out", default="runs/case_zips")
     sub.add_parser("mcp", help="MCP server for Claude Code and Claude Desktop: open demo and dev cases from the chat (stdio)")
     a = ap.parse_args(argv)
     cfg = config.load(a.config)
@@ -472,7 +483,7 @@ def main(argv=None):
      "local-check": cmd_local_check, "prior": cmd_prior, "serve-env": cmd_serve_env, "score": cmd_score,
      "compare": cmd_compare, "shortcut": cmd_shortcut, "sft-data": cmd_sft_data,
      "sft-train": cmd_sft_train, "grpo-table": cmd_grpo_table, "grpo-train": cmd_grpo_train,
-     "app": cmd_app, "app-calibrate": cmd_app_calibrate, "gate": cmd_gate, "mcp": cmd_mcp, "trace-send": cmd_trace_send}[a.cmd](cfg, a)
+     "app": cmd_app, "app-calibrate": cmd_app_calibrate, "gate": cmd_gate, "mcp": cmd_mcp, "pack-cases": cmd_pack_cases, "trace-send": cmd_trace_send}[a.cmd](cfg, a)
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ sft = "runs/sft"              # SFT transcripts from teacher runs (`onset sft-da
 replay = "tests/replay"       # CI gate: saved dev runs with answers, expected grades and exam; never copied to the cluster
 app = "runs/app"              # on-call app: notes, run records, checkpoints, calibration.json (`onset app`)
 mcp = "runs/mcp"              # one folder per case opened through the installable MCP server (`onset mcp`); never scored
+cases = "runs/mcp/cases"       # dev cases `onset mcp` downloaded
 
 [cases]
 dataset = "re2-ob"
@@ -246,6 +247,11 @@ rank_services = true           # also return by_service: each candidate service'
 # Step 15 CI gate (`onset gate`, D-021): whose on-call dev runs are saved in tests/replay/ and re-graded on every push.
 [gate]
 model = "qwen35-9b-grpo"
+
+# Step 15 installable MCP server (`onset mcp`, D-022, D-024): dev cases missing on this machine come from a GitHub release.
+[mcp]
+cases_url = "https://github.com/abhishektuteja01/onset/releases/download/cases-v1/{case_id}.zip"
+timeout_s = 60
 
 # Step 14 on-call app (`onset app`, D-020). A page goes in, the graph runs `runs` investigations in parallel,
 # adds `extra_runs` more (at most `max_extra_rounds` times) when they disagree or the pick's own data shows no change,

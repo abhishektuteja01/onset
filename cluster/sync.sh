@@ -12,7 +12,6 @@ export RSYNC_RSH="ssh -i $HPC_KEY -o ServerAliveInterval=15"
 case "${1:-}" in
   push)
     rsync -a --delete --exclude __pycache__ onset configs cluster pyproject.toml uv.lock "$HOST:$DIR/"
-    rsync -a --delete --exclude .git --exclude RCAEval.egg-info third_party/RCAEval "$HOST:$DIR/third_party/"
     # SFT transcripts: train cases only, no answer fields (tests/test_sft.py); 15 MB
     [ -f runs/sft/train.jsonl ] && rsync -aR runs/sft/train.jsonl "$HOST:$DIR/"
     # GRPO reward table: train cases only, root service and indicator (onset/eval/reward_table.py); never under views/

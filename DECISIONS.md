@@ -158,3 +158,9 @@ Each entry gives:
 - Why: cluster runs can be traced without putting keys on the cluster, and the viewer can be swapped.
 - Instead of: Langfuse's LangGraph plugin (cannot see inside our loop, ties the app to one viewer); live sending only (keys on the cluster).
 - Limits: a Claude run is one block, since Claude Code runs its loop. After a hard kill the first half's top block is missing, so its steps show without a parent.
+
+## D-024: Anyone can install the MCP server with one command, and real cases download one at a time
+- 2026-12-23 · accepted (step 15)
+- Decision: Onset installs as a package with `uvx` from GitHub: RCAEval is a git dependency at a fixed commit, the settings travel inside the package, and an installed copy writes to `~/.onset`. The 57 dev on-call cases are zips on a GitHub release; `onset mcp` downloads one when it is first opened and keeps it only if it matches the SHA-256 in `configs/cases.json`. `onset pack-cases` takes only ids in the frozen dev split and stops on any file or task field it does not know. CI installs the package outside the repo and solves a demo incident (`install-smoke`).
+- Why: a clone plus an 8 GB download keeps people from trying it. The data is CC BY 4.0, so each zip carries the credit and what was changed.
+- Instead of: committing the data (every clone slow); Hugging Face (a second place to maintain); a hosted server (running cost and security); test cases (they stay out of casual use).

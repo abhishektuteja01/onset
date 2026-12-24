@@ -7,7 +7,7 @@ This file explains what the project is, how each part works, what we have measur
 ## Status and next step
 
 - **Done:** step 14: `onset app` runs a page through a LangGraph graph (3 parallel runs, extra runs on a split vote, evidence check on the pick, human approval) and writes an incident note (section 4.7, D-020). Smoke run with Haiku on re2-ob-0001: 3 of 3 agree, right service, about $0.016; the GRPO 9B on Explorer (job 12861838) gave the same root cause and evidence, 3 of 3.
-- **Next:** step 15. The CI gate is done and green on GitHub (section 4.8, D-021). The installable MCP server is done and checked in Claude Code and Claude Desktop (section 4.3, D-022). Tracing works in Langfuse with Claude and the 9B (section 4.7, D-023).
+- **Next:** step 15. The CI gate is done and green on GitHub (section 4.8, D-021). The installable MCP server is done and checked in Claude Code and Claude Desktop (section 4.3, D-022). Tracing works in Langfuse with Claude and the 9B (section 4.7, D-023). The one-command MCP install is built (D-024); when the repo goes public, upload `runs/case_zips/` to a GitHub release named `cases-v1` and try the README install.
 - **Open issues:**
   - The repo goes public after step 16. Until then a red gate only warns (GitHub blocks merges on private repos only with a paid plan). Before going public: check the git history for private details and RCAEval's data licence for `tests/replay/`, then require the `gate` check on `main`.
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
@@ -168,7 +168,7 @@ For those quiet faults the user-facing rule often never fires. A system-wide ano
 
 Every agent uses this one server: Claude through Claude Code now, and the LangGraph app later. Qwen uses the same toolkit through a plain Python loop. Each run saves every call (`calls.jsonl`) and every full result (`results.jsonl`). That record is what the evidence check and the error analysis read.
 
-`onset mcp` (`onset/tools/mcp_app.py`, D-022) is a second server for people to install in Claude Code or Claude Desktop. The chat picks the case, from four fake demo incidents and the dev on-call views, and a submit also gets the evidence check's verdict. Eval runs never use it.
+`onset mcp` (`onset/tools/mcp_app.py`, D-022) is a second server for people to install in Claude Code or Claude Desktop. The chat picks the case, from four fake demo incidents and the dev on-call views, and a submit also gets the evidence check's verdict. Eval runs never use it. It installs with one `uvx` command and no clone (D-024): real cases missing on the machine are downloaded from a GitHub release and checked against `configs/cases.json`.
 
 The server builds on RCAEval's tools and is not new in itself. What Onset adds is the time handling: the window, the pivot and the alert.
 
@@ -638,7 +638,7 @@ PROJECT.md           this guide
 DECISIONS.md         the design choices that matter, and why
 HPC.md               how to use the Explorer cluster: rules, setup, procedures
 README.md            the short public version
-pyproject.toml       dependencies (uv); RCAEval comes from third_party/
+pyproject.toml       dependencies (uv); RCAEval comes from GitHub at commit 3c3e25f (v1.12.3)
 configs/default.toml every setting: cases, seed, split, alert rule, window, models, paths
 configs/split.toml   the frozen train/dev/test case ids (D-012); case ids only
 onset/
@@ -663,7 +663,6 @@ cluster/
 Not in git (rebuilt from the steps in section 10):
 
 ```
-third_party/RCAEval/ benchmark code, pinned at commit 3c3e25f (v1.12.3)
 data/                raw RCAEval data (RE2-OB is 8.1 GB)
 agent_tasks/         blind export and the answers file
 views/               oracle and on-call views (hard links into agent_tasks/)
@@ -679,8 +678,6 @@ runs/<mode>-<model>/  config.toml (the settings used), then one folder per case:
 Setup, from the repo root:
 
 ```bash
-git clone https://github.com/phamquiluan/RCAEval third_party/RCAEval
-git -C third_party/RCAEval checkout 3c3e25f
 uv sync
 uv run rcaeval-agent export --dataset re2-ob --out agent_tasks   # downloads RE2-OB (8.1 GB, about 10 min)
 ```
