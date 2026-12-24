@@ -121,6 +121,6 @@ uv run onset score
 
 [PROJECT.md](PROJECT.md) has the full results and how each part works. [DECISIONS.md](DECISIONS.md) records the main choices and why I made them.
 
-## Credits
+## Licence and credits
 
-Built on [RCAEval](https://github.com/phamquiluan/RCAEval) (code MIT). The incidents come from its dataset by Luan Pham ([Zenodo](https://doi.org/10.5281/zenodo.14590730), CC BY 4.0). Onset cuts them to a window around an alert and removes the fault start.
+Onset's code is under the [MIT licence](LICENSE). It is built on [RCAEval](https://github.com/phamquiluan/RCAEval) (code MIT). The incidents come from its dataset by Luan Pham ([Zenodo](https://doi.org/10.5281/zenodo.14590730), CC BY 4.0). Onset cuts them to a window around an alert and removes the fault start.

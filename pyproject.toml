@@ -2,6 +2,8 @@
 name = "onset"
 version = "0.1.0"
 description = "On-call root-cause agent for microservices, graded without a leaked fault start"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "duckdb>=2.0.1",
