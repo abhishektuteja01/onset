@@ -61,6 +61,10 @@ Evidence:    currencyservice_socket   4.0 -> 17.04
 Next step:   Check currencyservice's open connections and network errors.
 ```
 
+Every step is recorded, so I can see how the model reached an answer. This is the same run in Langfuse: 15 model calls and 32 tool calls in about 10 seconds.
+
+<img src="docs/langfuse.png" width="430" alt="Langfuse graph of one run: intake, three parallel investigations, 15 model calls, the tools they called, then verify, note and review.">
+
 ## Try it in Claude
 
 You need [uv](https://docs.astral.sh/uv/) and git. The first command installs Onset, and the second adds it to Claude Code:
@@ -71,6 +75,8 @@ claude mcp add --scope user onset -- uvx --python 3.12 --from git+https://github
 ```
 
 Then ask: "Investigate fake-1 with onset." The Claude model in your chat does the thinking, using Onset's tools. Four small demo incidents are built in, and 57 real ones download when you first open them (1 to 6 MB each).
+
+<img src="docs/claude-desktop.png" alt="Claude Desktop answering 'Investigate fake-1 with onset': it names cartservice with a CPU fault and lists the traces and logs that back it.">
 
 <details>
 <summary>Claude Desktop setup</summary>
@@ -121,6 +127,6 @@ uv run onset score
 
 [PROJECT.md](PROJECT.md) has the full results and how each part works. [DECISIONS.md](DECISIONS.md) records the main choices and why I made them.
 
-## Licence and credits
+## License and credits
 
-Onset's code is under the [MIT licence](LICENSE). It is built on [RCAEval](https://github.com/phamquiluan/RCAEval) (code MIT). The incidents come from its dataset by Luan Pham ([Zenodo](https://doi.org/10.5281/zenodo.14590730), CC BY 4.0). Onset cuts them to a window around an alert and removes the fault start.
+Onset's code is under the [MIT license](LICENSE). It is built on [RCAEval](https://github.com/phamquiluan/RCAEval) (code MIT). The incidents come from its dataset by Luan Pham ([Zenodo](https://doi.org/10.5281/zenodo.14590730), CC BY 4.0). Onset cuts them to a window around an alert and removes the fault start.

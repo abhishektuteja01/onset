@@ -7,7 +7,7 @@ This file explains what the project is, how each part works, what we have measur
 ## Status and next step
 
 - **Done:** step 15: the CI gate and `install-smoke` are green on GitHub (section 4.8, D-021), `onset mcp` installs with one command and downloads real cases on first open (section 4.3, D-022, D-024), and app runs are traced in Langfuse, with Claude and the 9B (section 4.7, D-023).
-- **Next:** step 16, the write-up. The README is rewritten, results first, with its numbers and charts from `onset charts` (`docs/`); it still needs two screenshots (Langfuse, Claude Desktop). When the repo goes public: upload `runs/case_zips/` to a GitHub release named `cases-v1`, then try the README install.
+- **Next:** step 16, the write-up. The README is rewritten, results first, with its numbers and charts from `onset charts` (`docs/`). When the repo goes public: upload `runs/case_zips/` to a GitHub release named `cases-v1`, then try the README install.
 - **Open issues:**
   - The repo goes public after step 16. Until then a red gate only warns (GitHub blocks merges on private repos only with a paid plan). Before going public: check the git history for private details and credit RCAEval's data (CC BY 4.0) for `tests/replay/`, then require the `gate` check on `main`.
   - BARO's score swings with small window changes (its on-call and wide-delay totals match, but only 11 of 19 cases agree), so a single BARO number on 20 cases says little.
