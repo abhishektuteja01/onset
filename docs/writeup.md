@@ -1,6 +1,6 @@
 # Teaching a small model to be on call
 
-I trained a 9B open model to find which service caused an outage. On 147 test incidents, 3 runs each, it named the right service in 89% of runs. Claude Opus got 92%. A run of my model costs about $0.0015 in GPU time, and an Opus run costs about $0.145 at API prices.
+I trained a 9B open model to find which service caused an outage. On 147 test incidents, 3 runs each, it named the right service in 89% of runs. Claude Opus 5.5 got 92%, and the newer Opus 5.6 got 98%. A run of my model costs about $0.0015 in GPU time. An Opus 5.6 run costs about $0.227 at API prices.
 
 The training was not the biggest win, though. Fixing the tools the model used helped more.
 
@@ -45,7 +45,7 @@ The first GRPO test run barely learned. One sampling setting made the trainer mi
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="training-dark.svg">
-  <img src="training-light.svg" alt="How often the 9B named the right service. Normal alert: 77% before training, 85% after examples, 89% after rewards, against 92% for Claude Opus. Late alert: 57%, 69% and 80%, against 83% for Opus.">
+  <img src="training-light.svg" alt="How often the 9B named the right service. Normal alert: 77% before training, 85% after examples, 89% after rewards, against 92% for Claude Opus 5.5. Late alert: 57%, 69% and 80%, against 83% for Opus 5.5.">
 </picture>
 
 <sub>147 test incidents, 3 runs each.</sub>
@@ -57,10 +57,24 @@ The biggest gain came when the alert was late, 1 to 8 minutes after the fault. T
 I wrote down the comparisons and the pass mark before testing the trained models. The model passed on the full test. It missed on one part.
 
 - **The new system.** One of the three demo systems, Train Ticket, was never used in training. The model improved there from 74% to 88%, but with 90 incidents the two margins of error touch, and my rule said they must not.
-- **The type of fault.** It names the right service in 89% of runs, but gets the service and the type of fault both right in only 59%. Opus gets 60%.
+- **The type of fault.** It names the right service in 89% of runs, but gets the service and the type of fault both right in only 59%. Opus 5.5 gets 60% and Opus 5.6 gets 71%.
 - **Recorded incidents only.** Everything here comes from three demo systems. It has not worked on a live one.
 
-The gap to Opus is about 2 points, and the margin of error runs from 6 points behind to 1 ahead. This test is too small to say the two are equal.
+The gap to Opus 5.5 is about 2 points, and the margin of error runs from 6 points behind to 1 ahead. This test is too small to say the two are equal.
+
+## Newer Claude models pulled ahead
+
+I later ran Opus 5.6 and Sonnet 5.6 on the same 147 incidents, 3 runs each, with the comparisons written down first.
+
+| Model | Right service | Cost per run |
+|---|---|---|
+| Claude Opus 5.6 | 98% | $0.227 |
+| Claude Sonnet 5.6 | 95% | $0.126 |
+| My trained 9B | 89% | $0.0015 |
+
+My model is about 8 points behind Opus 5.6 (margin of error 5 to 12) and 5 behind Sonnet 5.6 (2 to 9). Both new models also look harder: a typical run makes 16 tool calls, against 9 for Opus 5.5 and 5 for Sonnet 5.5. I haven't run them on late alerts.
+
+RCAEval is public, so I can't rule out that newer models saw some of it in training.
 
 ## Try it
 

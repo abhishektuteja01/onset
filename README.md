@@ -2,13 +2,13 @@
 
 **An AI on-call agent that finds which service caused an outage.**
 
-I trained a 9B open model to do this from the alert and the system's own data. It named the right service in 89% of runs, within a few points of Claude Opus, at about 1/100 of the cost.
+I trained a 9B open model to do this from the alert and the system's own data. It named the right service in 89% of runs, up from 77% before training. Claude Opus 5.6 got 98%. My model runs at about 1/150 of the cost.
 
 <br>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/cost-dark.svg">
-  <img src="docs/cost-light.svg" alt="Right service: Claude Opus 5.5 92%, Claude Haiku 5.5 89%, Claude Sonnet 5.5 83%, Onset 9B (trained) 89%, Same 9B before training 77%. The trained 9B is also the cheapest.">
+  <img src="docs/cost-light.svg" alt="Right service: Claude Opus 5.6 98%, Claude Sonnet 5.6 95%, Claude Opus 5.5 92%, Claude Haiku 5.5 89%, Claude Sonnet 5.5 83%, Onset 9B (trained) 89%, Same 9B before training 77%. The trained 9B is also the cheapest.">
 </picture>
 
 <sub>147 test incidents, 3 runs each, none used in training. The 9B's cost is estimated from GPU time at $3.50 an hour.</sub>
@@ -39,7 +39,7 @@ The model reads metrics, logs and traces through tools. It learned first from go
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/training-dark.svg">
-  <img src="docs/training-light.svg" alt="The 9B before training, after examples, after rewards, then Claude Opus. Normal alert: 77%, 85%, 89%, 92%. Late alert: 57%, 69%, 80%, 83%.">
+  <img src="docs/training-light.svg" alt="The 9B before training, after examples, after rewards, then Claude Opus 5.5. Normal alert: 77%, 85%, 89%, 92%. Late alert: 57%, 69%, 80%, 83%.">
 </picture>
 
 <details>
@@ -130,6 +130,7 @@ uv run onset app --case re2-ob-0001   # a real one, downloaded once
 
 ## Limits
 
+- The newest Claude models are more accurate: Opus 5.6 is about 8 points ahead, Sonnet 5.6 about 5.
 - It names the right service in 89% of runs, but the right type of fault in only 59%.
 - It has only seen saved incidents from three demo systems, not live ones.
 - On the one system it never trained on, it improved from 74% to 88%, but that missed the strict bar I set beforehand.

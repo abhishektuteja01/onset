@@ -1,0 +1,42 @@
+# Opus 5.6 and Sonnet 5.6 on the test cases: the comparisons, committed before any 5.6 test run.
+# `uv run onset compare --plan configs/compare_5_6.toml` prints every entry. Anything not listed here is exploratory.
+# Each entry gives b − a on the cases both have. A gap counts as clear only when its 95% range leaves out 0.
+# "opus" and "sonnet" are the saved 5.5 runs; the 5.6 runs use full model names, so the two never mix.
+# On-call runs first, 3 per case. Late-alert entries print "skipped" unless those runs are made.
+
+set = "test"
+
+[[comparison]]          # does the new version find the service more often?
+a = "opus"
+b = "claude-opus-5-6"
+mode = "oncall"
+
+[[comparison]]
+a = "sonnet"
+b = "claude-sonnet-5-6"
+mode = "oncall"
+
+[[comparison]]          # is the trained 9B still within reach of the best Claude models?
+a = "claude-opus-5-6"
+b = "qwen35-9b-grpo"
+mode = "oncall"
+
+[[comparison]]
+a = "claude-sonnet-5-6"
+b = "qwen35-9b-grpo"
+mode = "oncall"
+
+[[comparison]]          # late alerts, optional second stage
+a = "opus"
+b = "claude-opus-5-6"
+mode = "widedelay"
+
+[[comparison]]
+a = "sonnet"
+b = "claude-sonnet-5-6"
+mode = "widedelay"
+
+# Same rule as configs/compare_test.toml, with the 5.6 models added. For information: it does not change [app] model.
+[app]
+mode = "oncall"
+candidates = ["claude-opus-5-6", "claude-sonnet-5-6", "opus", "haiku", "sonnet", "qwen35-9b", "qwen35-9b-sft", "qwen35-9b-grpo"]

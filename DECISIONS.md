@@ -106,7 +106,8 @@ Edit an entry when the decision changes and delete it when it no longer applies.
 ## D-019: The final test was written down first, and the app runs the trained 9B (2026-12-23)
 - **Decision:** the comparisons and the pass bar were committed in `configs/compare_test.toml` before the trained models' test runs. A pass needs the two 95% ranges not to overlap. Runs are averaged per case, then cases are resampled. The app uses the cheapest model not clearly worse than the best.
 - **Why:** a number read after the fact can always find a slice that looks good, and resampling runs instead of cases would make the ranges too narrow.
-- **Result:** passed on all 147 cases, missed on Train Ticket alone. The trained 9B shows no clear gap to Haiku or Opus at a fraction of the cost, so the app uses it.
+- **Result:** passed on all 147 cases, missed on Train Ticket alone. The trained 9B shows no clear gap to Haiku 5.5 or Opus 5.5 at a fraction of the cost, so the app uses it.
+- **Later (2026-12-24):** Opus 5.6 and Sonnet 5.6 clearly beat the 9B (`configs/compare_5_6.toml`). Under the rule above the pick would now be Opus 5.6, at about 150 times the cost. The app still runs the 9B.
 - **Instead of:** the looser paired-gap bar, or the highest score at any cost.
 
 ## D-020: The app wraps the tested loop, and confidence comes from agreement and evidence (2026-12-23)
